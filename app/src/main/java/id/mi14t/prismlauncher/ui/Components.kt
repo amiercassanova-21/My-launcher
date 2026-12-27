@@ -522,6 +522,7 @@ fun AppIconTile(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FolderIconTile(
     theme: LauncherThemeSpec,
@@ -532,13 +533,14 @@ fun FolderIconTile(
     badgeCount: Int,
     tileSize: Dp,
     onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val cornerDp = (tileSize.value * iconShape.cornerFraction()).dp
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(vertical = 3.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

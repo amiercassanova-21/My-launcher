@@ -40,7 +40,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -49,6 +52,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -123,7 +127,6 @@ fun LauncherScreen(
         }
     }
 
-    // Periodic clock + live device stats update
     var currentHour by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
     var timeText by remember { mutableStateOf("") }
     var periodText by remember { mutableStateOf("") }
@@ -154,6 +157,7 @@ fun LauncherScreen(
     val activeTheme = remember(settings, currentHour) { settings.resolveActiveTheme(currentHour) }
     val activeWallpaperPreset = remember(settings, activeTheme) { settings.resolveWallpaperPreset(activeTheme) }
     val effectiveBlur = remember(settings, activeTheme) { settings.resolveBlurStrength(activeTheme) }
+    val effectiveOverlayAlpha = remember(settings, activeTheme) { settings.resolveOverlayAlpha(activeTheme) }
 
     LaunchedEffect(activeTheme.isLight, settings.syncSystemDarkMode) {
         onSystemBarContrastChanged(activeTheme.isLight)
@@ -162,7 +166,6 @@ fun LauncherScreen(
         }
     }
 
-    // Cached blurred wallpaper off main thread
     var wallpaperBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var wallpaperReloadTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(activeWallpaperPreset, effectiveBlur, wallpaperReloadTick) {
@@ -173,16 +176,17 @@ fun LauncherScreen(
         )
     }
 
-    // Installed apps + smart default seeding (including Keuangan & Hiburan folders!)
     var allApps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
     LaunchedEffect(Unit) {
         val loaded = AppRepository.loadInstalledApps(context)
         allApps = loaded
         if (!settings.defaultsInitialized && loaded.isNotEmpty()) {
             val dock = AppRepository.pickDefaultDock(loaded)
+            val page1 = AppRepository.pickDefaultHome(loaded, dock)
             val folders = AppRepository.pickDefaultFolders(loaded)
-            val home = AppRepository.pickDefaultHome(loaded, dock)
-            settingsRepo.initializeDefaultApps(dock, home, folders)
+            val excluded = (dock + page1).toSet()
+            val page2 = AppRepository.pickDefaultPage2(loaded, excluded)
+            settingsRepo.initializeDefaultApps(dock, page1, page2, folders)
         }
     }
 
@@ -190,18 +194,7 @@ fun LauncherScreen(
     val dockApps = remember(settings.dockPackages, appMap) {
         settings.dockPackages.mapNotNull { appMap[it] }
     }
-    val homeItems = remember(settings.homePackages, settings.folders, settings.hiddenPackages, appMap) {
-        val folderItems = settings.folders
-            .filter { it.packages.any { p -> appMap.containsKey(p) } }
-            .map { HomeGridItem.Folder(it) }
-        val appItems = settings.homePackages
-            .filterNot { settings.hiddenPackages.contains(it) }
-            .mapNotNull { appMap[it] }
-            .map { HomeGridItem.App(it) }
-        appItems + folderItems
-    }
 
-    // Weather state (auto GPS)
     var weather by remember { mutableStateOf(weatherRepo.loadCached()) }
     fun refreshWeather() {
         scope.launch {
@@ -232,7 +225,7 @@ fun LauncherScreen(
                 if (ok) {
                     settingsRepo.setWallpaperOverride(WallpaperPresetId.CUSTOM_GALLERY)
                     wallpaperReloadTick++
-                    Toast.makeText(context, "Wallpaper diperbarui", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Wallpaper galeri diterapkan!", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -253,19 +246,33 @@ fun LauncherScreen(
     var showThemePicker by remember { mutableStateOf(false) }
     var showAppDrawer by remember { mutableStateOf(false) }
     var openFolder by remember { mutableStateOf<AppFolder?>(null) }
+    var manageFolder by remember { mutableStateOf<AppFolder?>(null) }
+    var createFolderDialogForPkg by remember { mutableStateOf<String?>(null) }
+    var showCreateFolderDialog by remember { mutableStateOf(false) }
+    var folderNameDraft by remember { mutableStateOf("") }
+    var renamingFolder by remember { mutableStateOf<AppFolder?>(null) }
     var selectedAppForAction by remember { mutableStateOf<AppEntry?>(null) }
+    var pickFolderForApp by remember { mutableStateOf<AppEntry?>(null) }
     var renameTargetApp by remember { mutableStateOf<AppEntry?>(null) }
     var renameDraft by remember { mutableStateOf("") }
     var showBackupDialog by remember { mutableStateOf(false) }
     var backupDraft by remember { mutableStateOf("") }
 
+    val homePagerState = rememberPagerState(initialPage = 0, pageCount = { settings.homePageCount })
+
     BackHandler(
-        enabled = showBackupDialog || renameTargetApp != null || selectedAppForAction != null ||
-            openFolder != null || showThemePicker || showPopupMenu || showAppDrawer
+        enabled = showBackupDialog || showCreateFolderDialog || renamingFolder != null ||
+            renameTargetApp != null || pickFolderForApp != null || manageFolder != null ||
+            selectedAppForAction != null || openFolder != null || showThemePicker ||
+            showPopupMenu || showAppDrawer
     ) {
         when {
             showBackupDialog -> showBackupDialog = false
+            showCreateFolderDialog -> showCreateFolderDialog = false
+            renamingFolder != null -> renamingFolder = null
             renameTargetApp != null -> renameTargetApp = null
+            pickFolderForApp != null -> pickFolderForApp = null
+            manageFolder != null -> manageFolder = null
             selectedAppForAction != null -> selectedAppForAction = null
             openFolder != null -> openFolder = null
             showThemePicker -> showThemePicker = false
@@ -314,8 +321,8 @@ fun LauncherScreen(
                         onDragStart = { totalDrag = 0f },
                         onVerticalDrag = { _, dragAmount ->
                             totalDrag += dragAmount
-                            if (!showAppDrawer && !showThemePicker && openFolder == null) {
-                                if (totalDrag < -110f) {
+                            if (!showAppDrawer && !showThemePicker && openFolder == null && manageFolder == null) {
+                                if (totalDrag < -80f) {
                                     tickHaptic()
                                     showAppDrawer = true
                                     totalDrag = 0f
@@ -337,180 +344,245 @@ fun LauncherScreen(
                 )
             }
 
+            // Custom adjustable overlay tint so personal photos shine brightly!
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(activeTheme.backgroundOverlay)
+                    .background(activeTheme.backgroundOverlay.copy(alpha = effectiveOverlayAlpha))
             )
 
-            // Main Home Layout (1-hand thumb-zone ergonomics + 3-button nav safe padding!)
+            // Main Multi-Page Home Layout
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                // Header: Clock + Notification/Palette/Menu pills
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = timeText.ifEmpty { "00:00" },
-                            color = activeTheme.textPrimary,
-                            fontSize = 36.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-1.2).sp
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                text = periodText,
-                                color = activeTheme.textPrimary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
-                            )
-                            Text(
-                                text = dateText,
-                                color = activeTheme.textSecondary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
+                // Swipeable 1 / 2 / 3 Home Screens
+                HorizontalPager(
+                    state = homePagerState,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                ) { pageIndex ->
+                    val pageNumber = pageIndex + 1
+                    val pageItems = remember(
+                        pageNumber, settings.homePage1Packages, settings.homePage2Packages,
+                        settings.homePage3Packages, settings.folders, settings.hiddenPackages, appMap
+                    ) {
+                        val folderItems = settings.folders
+                            .filter { it.homePage == pageNumber && it.packages.any { p -> appMap.containsKey(p) } }
+                            .map { HomeGridItem.Folder(it) }
+                        val appItems = settings.homePackagesForPage(pageIndex)
+                            .filterNot { settings.hiddenPackages.contains(it) }
+                            .mapNotNull { appMap[it] }
+                            .map { HomeGridItem.App(it) }
+                        appItems + folderItems
                     }
 
-                    if (settings.showQuickPills) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ThemedIconPill(activeTheme, size = 38.dp, onClick = { handleSwipeDown() }) {
-                                BellGlyph(activeTheme.textPrimary, Modifier.size(17.dp))
-                            }
-                            ThemedIconPill(activeTheme, size = 38.dp, onClick = { tickHaptic(); showThemePicker = true }) {
-                                PaletteGlyph(activeTheme.textPrimary, Modifier.size(17.dp))
-                            }
-                            ThemedIconPill(
-                                activeTheme,
-                                size = 38.dp,
-                                highlighted = showPopupMenu,
-                                onClick = { tickHaptic(); showPopupMenu = !showPopupMenu }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 2.dp)
+                    ) {
+                        // Show Header + Widget Stack on Page 1 so Page 2+ stays clean & spacious!
+                        if (pageIndex == 0) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Icon(Icons.Rounded.Settings, "Menu", tint = activeTheme.textPrimary, modifier = Modifier.size(17.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = timeText.ifEmpty { "00:00" },
+                                        color = activeTheme.textPrimary,
+                                        fontSize = 36.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = (-1.2).sp
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column {
+                                        Text(periodText, color = activeTheme.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                                        Text(dateText, color = activeTheme.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                                    }
+                                }
+
+                                if (settings.showQuickPills) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        ThemedIconPill(activeTheme, size = 38.dp, onClick = { handleSwipeDown() }) {
+                                            BellGlyph(activeTheme.textPrimary, Modifier.size(17.dp))
+                                        }
+                                        ThemedIconPill(activeTheme, size = 38.dp, onClick = { tickHaptic(); showThemePicker = true }) {
+                                            PaletteGlyph(activeTheme.textPrimary, Modifier.size(17.dp))
+                                        }
+                                        ThemedIconPill(
+                                            activeTheme,
+                                            size = 38.dp,
+                                            highlighted = showPopupMenu,
+                                            onClick = { tickHaptic(); showPopupMenu = !showPopupMenu }
+                                        ) {
+                                            Icon(Icons.Rounded.Settings, "Menu", tint = activeTheme.textPrimary, modifier = Modifier.size(17.dp))
+                                        }
+                                    }
+                                }
                             }
-                        }
-                    }
-                }
 
-                // Compact swipeable Widget Stack
-                if (settings.showWeatherWidget) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    WidgetStackCard(
-                        theme = activeTheme,
-                        weather = weather,
-                        stats = deviceStats,
-                        timeText = timeText,
-                        dateText = dateText,
-                        onRefreshWeather = {
-                            val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                            val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                            if (hasFine || hasCoarse) refreshWeather()
-                            else locationPermissionLauncher.launch(
-                                arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
-                            )
-                        }
-                    )
-                }
-
-                // Spacer pushes grid comfortably into the bottom thumb zone for 6.67" 20:9
-                Spacer(modifier = Modifier.height(12.dp))
-
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(settings.gridColumns),
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(top = 6.dp, bottom = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(homeItems, key = { it.key }) { item ->
-                        val effectiveTile = if (settings.gridColumns == 5) {
-                            settings.iconSizeDp.coerceAtMost(54).dp
+                            if (settings.showWeatherWidget) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                WidgetStackCard(
+                                    theme = activeTheme,
+                                    weather = weather,
+                                    stats = deviceStats,
+                                    timeText = timeText,
+                                    dateText = dateText,
+                                    onRefreshWeather = {
+                                        val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                        val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                        if (hasFine || hasCoarse) refreshWeather()
+                                        else locationPermissionLauncher.launch(
+                                            arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+                                        )
+                                    }
+                                )
+                            }
                         } else {
-                            settings.iconSizeDp.dp
-                        }
-                        when (item) {
-                            is HomeGridItem.App -> {
-                                val app = item.entry
-                                val label = settings.displayLabel(app.packageName, app.label)
-                                val badge = if (settings.showNotificationDots) (badgeCounts[app.packageName] ?: 0) else 0
-                                AppIconTile(
-                                    theme = activeTheme,
-                                    app = app,
-                                    displayLabel = label,
-                                    wrapIcon = settings.wrapIcons,
-                                    showLabel = settings.showAppLabels,
-                                    iconShape = settings.iconShape,
-                                    badgeCount = badge,
-                                    tileSize = effectiveTile,
-                                    onClick = { tickHaptic(); AppRepository.launchApp(context, app.packageName) },
-                                    onLongClick = { tickHaptic(); selectedAppForAction = app }
+                            // Subtle label + settings shortcut on Page 2 / Page 3
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Layar $pageNumber",
+                                    color = activeTheme.textSecondary.copy(alpha = 0.75f),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
+                                ThemedIconPill(activeTheme, size = 34.dp, onClick = { tickHaptic(); showThemePicker = true }) {
+                                    PaletteGlyph(activeTheme.textPrimary, Modifier.size(15.dp))
+                                }
                             }
-                            is HomeGridItem.Folder -> {
-                                val f = item.folder
-                                val preview = f.packages.mapNotNull { appMap[it] }
-                                val totalBadge = if (settings.showNotificationDots) {
-                                    f.packages.sumOf { badgeCounts[it] ?: 0 }
-                                } else 0
-                                FolderIconTile(
-                                    theme = activeTheme,
-                                    folder = f,
-                                    previewApps = preview,
-                                    iconShape = settings.iconShape,
-                                    showLabel = settings.showAppLabels,
-                                    badgeCount = totalBadge,
-                                    tileSize = effectiveTile,
-                                    onClick = { tickHaptic(); openFolder = f }
-                                )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(settings.gridColumns),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(top = 6.dp, bottom = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(pageItems, key = { it.key }) { item ->
+                                val effectiveTile = if (settings.gridColumns == 5) {
+                                    settings.iconSizeDp.coerceAtMost(54).dp
+                                } else {
+                                    settings.iconSizeDp.dp
+                                }
+                                when (item) {
+                                    is HomeGridItem.App -> {
+                                        val app = item.entry
+                                        val label = settings.displayLabel(app.packageName, app.label)
+                                        val badge = if (settings.showNotificationDots) (badgeCounts[app.packageName] ?: 0) else 0
+                                        AppIconTile(
+                                            theme = activeTheme,
+                                            app = app,
+                                            displayLabel = label,
+                                            wrapIcon = settings.wrapIcons,
+                                            showLabel = settings.showAppLabels,
+                                            iconShape = settings.iconShape,
+                                            badgeCount = badge,
+                                            tileSize = effectiveTile,
+                                            onClick = { tickHaptic(); AppRepository.launchApp(context, app.packageName) },
+                                            onLongClick = { tickHaptic(); selectedAppForAction = app }
+                                        )
+                                    }
+                                    is HomeGridItem.Folder -> {
+                                        val f = item.folder
+                                        val preview = f.packages.mapNotNull { appMap[it] }
+                                        val totalBadge = if (settings.showNotificationDots) {
+                                            f.packages.sumOf { badgeCounts[it] ?: 0 }
+                                        } else 0
+                                        FolderIconTile(
+                                            theme = activeTheme,
+                                            folder = f,
+                                            previewApps = preview,
+                                            iconShape = settings.iconShape,
+                                            showLabel = settings.showAppLabels,
+                                            badgeCount = totalBadge,
+                                            tileSize = effectiveTile,
+                                            onClick = { tickHaptic(); openFolder = f },
+                                            onLongClick = { tickHaptic(); manageFolder = f }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                // Bottom Recessed Dock with configurable breathing gap above Xiaomi 3-button bar
-                Spacer(modifier = Modifier.height(6.dp))
+                // Page dots + subtle swipe-up drawer handle right above Dock!
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(vertical = 5.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (settings.homePageCount > 1) {
+                        repeat(settings.homePageCount) { idx ->
+                            val active = homePagerState.currentPage == idx
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 3.dp)
+                                    .height(5.dp)
+                                    .width(if (active) 16.dp else 5.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (active) activeTheme.accentColor
+                                        else activeTheme.textPrimary.copy(alpha = 0.35f)
+                                    )
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 36.dp, height = 4.dp)
+                                .clip(CircleShape)
+                                .background(activeTheme.textPrimary.copy(alpha = 0.35f))
+                        )
+                    }
+                }
+
+                // Clean Bottom Dock (NO App Grid button — swipe up anywhere to open App Drawer!)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pointerInput(Unit) {
+                            var dragSum = 0f
+                            detectVerticalDragGestures(
+                                onDragStart = { dragSum = 0f },
+                                onVerticalDrag = { _, dy ->
+                                    dragSum += dy
+                                    if (dragSum < -50f) {
+                                        tickHaptic()
+                                        showAppDrawer = true
+                                        dragSum = 0f
+                                    }
+                                }
+                            )
+                        }
                         .themedSurface(
                             theme = activeTheme,
                             cornerRadius = activeTheme.dockCornerDp.dp,
                             inset = true,
                             shadowScale = 0.72f
                         )
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    val dockBtnCorner = (54f * settings.iconShape.cornerFraction()).dp
-                    Box(
-                        modifier = Modifier
-                            .size(54.dp)
-                            .themedSurface(
-                                theme = activeTheme,
-                                cornerRadius = dockBtnCorner,
-                                elevated = true,
-                                shadowScale = 0.58f
-                            )
-                            .clip(RoundedCornerShape(dockBtnCorner))
-                            .clickable { tickHaptic(); showAppDrawer = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AppGridIcon(activeTheme.textPrimary, Modifier.size(21.dp))
-                    }
-
-                    dockApps.take(4).forEach { app ->
+                    val dockTileSize = if (dockApps.size >= 5) 50.dp else 54.dp
+                    dockApps.take(5).forEach { app ->
                         val badge = if (settings.showNotificationDots) (badgeCounts[app.packageName] ?: 0) else 0
                         AppIconTile(
                             theme = activeTheme,
@@ -520,7 +592,7 @@ fun LauncherScreen(
                             showLabel = false,
                             iconShape = settings.iconShape,
                             badgeCount = badge,
-                            tileSize = 54.dp,
+                            tileSize = dockTileSize,
                             onClick = { tickHaptic(); AppRepository.launchApp(context, app.packageName) },
                             onLongClick = { tickHaptic(); selectedAppForAction = app }
                         )
@@ -538,7 +610,7 @@ fun LauncherScreen(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
-                    .padding(top = 62.dp, end = 18.dp)
+                    .padding(top = 60.dp, end = 16.dp)
             ) {
                 LauncherPopupMenu(
                     theme = activeTheme,
@@ -594,7 +666,7 @@ fun LauncherScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.42f))
+                        .background(Color.Black.copy(alpha = 0.44f))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -605,7 +677,7 @@ fun LauncherScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 28.dp)
+                            .padding(horizontal = 24.dp)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -620,70 +692,97 @@ fun LauncherScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(freshFolder.name, color = activeTheme.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            ThemedIconPill(activeTheme, size = 34.dp, onClick = { openFolder = null }) {
-                                Icon(Icons.Rounded.Close, "Tutup", tint = activeTheme.textPrimary, modifier = Modifier.size(16.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ThemedIconPill(activeTheme, size = 34.dp, onClick = {
+                                    openFolder = null
+                                    manageFolder = freshFolder
+                                }) {
+                                    Icon(Icons.Rounded.Settings, "Atur Folder", tint = activeTheme.textPrimary, modifier = Modifier.size(16.dp))
+                                }
+                                ThemedIconPill(activeTheme, size = 34.dp, onClick = { openFolder = null }) {
+                                    Icon(Icons.Rounded.Close, "Tutup", tint = activeTheme.textPrimary, modifier = Modifier.size(16.dp))
+                                }
                             }
                         }
                         Spacer(modifier = Modifier.height(14.dp))
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(3),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            items(folderApps, key = { it.packageName }) { app ->
-                                val label = settings.displayLabel(app.packageName, app.label)
-                                val badge = if (settings.showNotificationDots) (badgeCounts[app.packageName] ?: 0) else 0
-                                AppIconTile(
-                                    theme = activeTheme,
-                                    app = app,
-                                    displayLabel = label,
-                                    wrapIcon = settings.wrapIcons,
-                                    showLabel = true,
-                                    iconShape = settings.iconShape,
-                                    badgeCount = badge,
-                                    tileSize = 58.dp,
-                                    onClick = {
-                                        tickHaptic()
-                                        openFolder = null
-                                        AppRepository.launchApp(context, app.packageName)
-                                    },
-                                    onLongClick = {
-                                        tickHaptic()
-                                        settingsRepo.toggleAppInFolder(freshFolder.id, app.packageName)
-                                        Toast.makeText(context, "${app.label} dikeluarkan dari ${freshFolder.name}", Toast.LENGTH_SHORT).show()
-                                    }
-                                )
+                        if (folderApps.isEmpty()) {
+                            Text(
+                                "Folder kosong. Tekan-tahan ikon aplikasi di App Drawer untuk memasukkannya ke sini.",
+                                color = activeTheme.textSecondary,
+                                fontSize = 12.sp
+                            )
+                        } else {
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(4),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(folderApps, key = { it.packageName }) { app ->
+                                    val label = settings.displayLabel(app.packageName, app.label)
+                                    val badge = if (settings.showNotificationDots) (badgeCounts[app.packageName] ?: 0) else 0
+                                    AppIconTile(
+                                        theme = activeTheme,
+                                        app = app,
+                                        displayLabel = label,
+                                        wrapIcon = settings.wrapIcons,
+                                        showLabel = true,
+                                        iconShape = settings.iconShape,
+                                        badgeCount = badge,
+                                        tileSize = 54.dp,
+                                        onClick = {
+                                            tickHaptic()
+                                            openFolder = null
+                                            AppRepository.launchApp(context, app.packageName)
+                                        },
+                                        onLongClick = {
+                                            tickHaptic()
+                                            settingsRepo.toggleAppInFolder(freshFolder.id, app.packageName)
+                                            Toast.makeText(context, "${app.label} dikeluarkan dari ${freshFolder.name}", Toast.LENGTH_SHORT).show()
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // App Drawer (with Smart Search + safe calculator)
+            // Swipe-Up App Drawer (custom folders at top + bottom Search pill + "+ Folder")
             AnimatedVisibility(
                 visible = showAppDrawer,
-                enter = fadeIn() + slideInVertically { it / 5 },
-                exit = fadeOut() + slideOutVertically { it / 5 }
+                enter = fadeIn() + slideInVertically { it / 4 },
+                exit = fadeOut() + slideOutVertically { it / 4 }
             ) {
                 AppDrawerOverlay(
                     theme = activeTheme,
                     apps = allApps,
+                    appMap = appMap,
+                    folders = settings.folders,
                     customLabels = settings.customLabels,
                     hiddenPackages = settings.hiddenPackages,
                     showHiddenApps = settings.showHiddenAppsInDrawer,
                     badgeCounts = badgeCounts,
                     showNotifDots = settings.showNotificationDots,
                     iconShape = settings.iconShape,
+                    drawerDimPercent = settings.drawerDimPercent,
                     gridColumns = settings.gridColumns,
                     wrapIcons = settings.wrapIcons,
-                    showLabels = true,
+                    showLabels = settings.showDrawerLabels,
                     onLaunchApp = { app ->
                         tickHaptic()
                         showAppDrawer = false
                         AppRepository.launchApp(context, app.packageName)
                     },
                     onLongPressApp = { app -> tickHaptic(); selectedAppForAction = app },
+                    onOpenFolder = { f -> tickHaptic(); openFolder = f },
+                    onLongPressFolder = { f -> tickHaptic(); manageFolder = f },
+                    onCreateFolderClick = {
+                        tickHaptic()
+                        folderNameDraft = ""
+                        createFolderDialogForPkg = null
+                        showCreateFolderDialog = true
+                    },
                     onDismiss = { showAppDrawer = false }
                 )
             }
@@ -705,10 +804,14 @@ fun LauncherScreen(
                     onPickGalleryPhoto = {
                         galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
+                    onChangeOverlayPercent = { settingsRepo.setWallpaperOverlayPercent(it) },
+                    onChangeDrawerDim = { settingsRepo.setDrawerDimPercent(it) },
+                    onSelectHomePageCount = { tickHaptic(); settingsRepo.setHomePageCount(it) },
                     onSelectIconShape = { tickHaptic(); settingsRepo.setIconShape(it) },
                     onChangeIconSize = { settingsRepo.setIconSizeDp(it) },
                     onChangeBlur = { settingsRepo.setBlurOverride(it) },
                     onChangeDockGap = { settingsRepo.setDockBottomGapDp(it) },
+                    onToggleDrawerLabels = { settingsRepo.setShowDrawerLabels(it) },
                     onToggleNotifDots = { tickHaptic(); settingsRepo.setShowNotificationDots(it) },
                     onToggleHaptics = { settingsRepo.setEnableHaptics(it) },
                     onToggleSyncDarkMode = { enabled ->
@@ -740,27 +843,25 @@ fun LauncherScreen(
 
             // Long-press app action menu
             selectedAppForAction?.let { app ->
-                val pinnedHome = settings.homePackages.contains(app.packageName)
+                val pinnedP1 = settings.homePage1Packages.contains(app.packageName)
+                val pinnedP2 = settings.homePage2Packages.contains(app.packageName)
                 val pinnedDock = settings.dockPackages.contains(app.packageName)
                 val isHidden = settings.hiddenPackages.contains(app.packageName)
-                val firstFolder = settings.folders.firstOrNull()
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(Color.Black.copy(alpha = 0.44f))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { selectedAppForAction = null }
-                        ),
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            selectedAppForAction = null
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
                         modifier = Modifier
-                            .width(268.dp)
+                            .width(276.dp)
                             .themedSurface(theme = activeTheme, cornerRadius = 24.dp, elevated = true, shadowScale = 1f)
                             .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
                             text = settings.displayLabel(app.packageName, app.label),
@@ -769,68 +870,193 @@ fun LauncherScreen(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
-                        PopupMenuItemRow(
-                            theme = activeTheme,
-                            title = if (pinnedHome) "Lepas dari Home" else "Sematkan ke Home",
-                            leading = { AppGridIcon(activeTheme.textPrimary, Modifier.size(17.dp)) },
-                            onClick = { settingsRepo.toggleHomePin(app.packageName); selectedAppForAction = null }
-                        )
-                        PopupMenuItemRow(
-                            theme = activeTheme,
-                            title = if (pinnedDock) "Lepas dari Dock" else "Sematkan ke Dock",
-                            leading = { PaletteGlyph(activeTheme.textPrimary, Modifier.size(17.dp)) },
-                            onClick = { settingsRepo.toggleDockPin(app.packageName); selectedAppForAction = null }
-                        )
-                        PopupMenuItemRow(
-                            theme = activeTheme,
-                            title = if (firstFolder != null) "Masuk/Keluar: ${firstFolder.name}" else "Buat Folder Baru",
-                            leading = { Icon(Icons.Rounded.Add, null, tint = activeTheme.textPrimary, modifier = Modifier.size(18.dp)) },
-                            onClick = {
-                                if (firstFolder != null) {
-                                    settingsRepo.toggleAppInFolder(firstFolder.id, app.packageName)
-                                } else {
-                                    settingsRepo.createFolder("Favorit", app.packageName)
-                                }
-                                selectedAppForAction = null
+                        PopupMenuItemRow(activeTheme, if (pinnedP1) "Lepas dari Layar 1" else "Sematkan ke Layar 1", leading = {
+                            Icon(Icons.Rounded.Home, null, tint = activeTheme.textPrimary, modifier = Modifier.size(17.dp))
+                        }) { settingsRepo.toggleHomePagePin(1, app.packageName); selectedAppForAction = null }
+                        PopupMenuItemRow(activeTheme, if (pinnedP2) "Lepas dari Layar 2" else "Sematkan ke Layar 2", leading = {
+                            Icon(Icons.Rounded.Home, null, tint = activeTheme.textSecondary, modifier = Modifier.size(17.dp))
+                        }) { settingsRepo.toggleHomePagePin(2, app.packageName); selectedAppForAction = null }
+                        PopupMenuItemRow(activeTheme, if (pinnedDock) "Lepas dari Dock" else "Sematkan ke Dock", leading = {
+                            PaletteGlyph(activeTheme.textPrimary, Modifier.size(17.dp))
+                        }) { settingsRepo.toggleDockPin(app.packageName); selectedAppForAction = null }
+                        PopupMenuItemRow(activeTheme, "Pilih / Tambah Folder", leading = {
+                            Icon(Icons.Rounded.Add, null, tint = activeTheme.textPrimary, modifier = Modifier.size(18.dp))
+                        }) { pickFolderForApp = app; selectedAppForAction = null }
+                        PopupMenuItemRow(activeTheme, "Ganti Nama Label", leading = {
+                            Icon(Icons.Rounded.Edit, null, tint = activeTheme.textPrimary, modifier = Modifier.size(17.dp))
+                        }) { renameDraft = settings.displayLabel(app.packageName, app.label); renameTargetApp = app; selectedAppForAction = null }
+                        PopupMenuItemRow(activeTheme, if (isHidden) "Tampilkan Lagi" else "Sembunyikan (Hide)", leading = {
+                            Icon(Icons.Rounded.Settings, null, tint = activeTheme.textSecondary, modifier = Modifier.size(17.dp))
+                        }) { settingsRepo.toggleHiddenApp(app.packageName); selectedAppForAction = null }
+                        PopupMenuItemRow(activeTheme, "Info Aplikasi", leading = {
+                            Icon(Icons.Rounded.Info, null, tint = activeTheme.textPrimary, modifier = Modifier.size(17.dp))
+                        }) { AppRepository.openAppInfo(context, app.packageName); selectedAppForAction = null }
+                        PopupMenuItemRow(activeTheme, "Hapus Aplikasi", leading = {
+                            Icon(Icons.Rounded.Delete, null, tint = activeTheme.dangerColor, modifier = Modifier.size(17.dp))
+                        }) { AppRepository.uninstallApp(context, app.packageName); selectedAppForAction = null }
+                        PopupMenuItemRow(activeTheme, "Batal", leading = {
+                            Icon(Icons.Rounded.Close, null, tint = activeTheme.textSecondary, modifier = Modifier.size(17.dp))
+                        }) { selectedAppForAction = null }
+                    }
+                }
+            }
+
+            // Pick Folder for App modal
+            pickFolderForApp?.let { targetApp ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.5f))
+                        .clickable { pickFolderForApp = null },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .width(280.dp)
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                            .themedSurface(theme = activeTheme, cornerRadius = 24.dp, elevated = true, shadowScale = 1f)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("Pilih Folder: ${targetApp.label}", color = activeTheme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                        settings.folders.forEach { folder ->
+                            val inside = folder.packages.contains(targetApp.packageName)
+                            PopupMenuItemRow(
+                                theme = activeTheme,
+                                title = if (inside) "✓ ${folder.name} (keluarkan)" else folder.name,
+                                highlighted = inside,
+                                leading = { AppGridIcon(activeTheme.textPrimary, Modifier.size(16.dp)) }
+                            ) {
+                                settingsRepo.toggleAppInFolder(folder.id, targetApp.packageName)
                             }
-                        )
+                        }
                         PopupMenuItemRow(
                             theme = activeTheme,
-                            title = "Ganti Nama Label",
-                            leading = { Icon(Icons.Rounded.Edit, null, tint = activeTheme.textPrimary, modifier = Modifier.size(18.dp)) },
-                            onClick = {
-                                renameDraft = settings.displayLabel(app.packageName, app.label)
-                                renameTargetApp = app
-                                selectedAppForAction = null
+                            title = "+ Buat Folder Baru",
+                            leading = { Icon(Icons.Rounded.Add, null, tint = activeTheme.accentColor, modifier = Modifier.size(18.dp)) }
+                        ) {
+                            folderNameDraft = ""
+                            createFolderDialogForPkg = targetApp.packageName
+                            pickFolderForApp = null
+                            showCreateFolderDialog = true
+                        }
+                        PopupMenuItemRow(activeTheme, "Selesai", leading = {
+                            Icon(Icons.Rounded.Close, null, tint = activeTheme.textSecondary, modifier = Modifier.size(17.dp))
+                        }) { pickFolderForApp = null }
+                    }
+                }
+            }
+
+            // Manage Folder dialog (Rename / Show in Drawer / Pin to Home Page 1-3 / Delete)
+            manageFolder?.let { f ->
+                val fresh = settings.folders.firstOrNull { it.id == f.id } ?: f
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.5f))
+                        .clickable { manageFolder = null },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .width(280.dp)
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                            .themedSurface(theme = activeTheme, cornerRadius = 24.dp, elevated = true, shadowScale = 1f)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text("Folder: ${fresh.name}", color = activeTheme.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                        PopupMenuItemRow(activeTheme, "Ganti Nama Folder", leading = {
+                            Icon(Icons.Rounded.Edit, null, tint = activeTheme.textPrimary, modifier = Modifier.size(17.dp))
+                        }) { folderNameDraft = fresh.name; renamingFolder = fresh; manageFolder = null }
+                        PopupMenuItemRow(activeTheme, "Tampil di Drawer: ${if (fresh.showInDrawer) "ON" else "OFF"}", leading = {
+                            AppGridIcon(activeTheme.textPrimary, Modifier.size(16.dp))
+                        }) { settingsRepo.toggleFolderInDrawer(fresh.id) }
+                        PopupMenuItemRow(activeTheme, if (fresh.homePage == 1) "✓ Di Home Layar 1" else "Tampilkan di Home Layar 1", highlighted = fresh.homePage == 1, leading = {
+                            Icon(Icons.Rounded.Home, null, tint = activeTheme.textPrimary, modifier = Modifier.size(17.dp))
+                        }) { settingsRepo.setFolderHomePage(fresh.id, if (fresh.homePage == 1) 0 else 1) }
+                        PopupMenuItemRow(activeTheme, if (fresh.homePage == 2) "✓ Di Home Layar 2" else "Tampilkan di Home Layar 2", highlighted = fresh.homePage == 2, leading = {
+                            Icon(Icons.Rounded.Home, null, tint = activeTheme.textSecondary, modifier = Modifier.size(17.dp))
+                        }) { settingsRepo.setFolderHomePage(fresh.id, if (fresh.homePage == 2) 0 else 2) }
+                        PopupMenuItemRow(activeTheme, "Hapus Folder", leading = {
+                            Icon(Icons.Rounded.Delete, null, tint = activeTheme.dangerColor, modifier = Modifier.size(17.dp))
+                        }) { settingsRepo.deleteFolder(fresh.id); manageFolder = null }
+                        PopupMenuItemRow(activeTheme, "Tutup", leading = {
+                            Icon(Icons.Rounded.Close, null, tint = activeTheme.textSecondary, modifier = Modifier.size(17.dp))
+                        }) { manageFolder = null }
+                    }
+                }
+            }
+
+            // Create / Rename Folder Dialog
+            if (showCreateFolderDialog || renamingFolder != null) {
+                val isRename = renamingFolder != null
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.5f))
+                        .clickable { showCreateFolderDialog = false; renamingFolder = null },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .width(290.dp)
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                            .themedSurface(theme = activeTheme, cornerRadius = 24.dp, elevated = true, shadowScale = 1f)
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(if (isRename) "Ganti Nama Folder" else "Buat Folder Baru", color = activeTheme.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .themedSurface(theme = activeTheme, cornerRadius = 14.dp, inset = true, shadowScale = 0.5f)
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            if (folderNameDraft.isEmpty()) {
+                                Text("Contoh: Game, Kerja, Streaming", color = activeTheme.textSecondary.copy(alpha = 0.65f), fontSize = 13.sp)
                             }
-                        )
-                        PopupMenuItemRow(
-                            theme = activeTheme,
-                            title = if (isHidden) "Tampilkan Lagi di Drawer" else "Sembunyikan (Hide App)",
-                            leading = { Icon(Icons.Rounded.Settings, null, tint = activeTheme.textSecondary, modifier = Modifier.size(18.dp)) },
-                            onClick = {
-                                settingsRepo.toggleHiddenApp(app.packageName)
-                                selectedAppForAction = null
+                            BasicTextField(
+                                value = folderNameDraft,
+                                onValueChange = { folderNameDraft = it },
+                                singleLine = true,
+                                textStyle = TextStyle(color = activeTheme.textPrimary, fontSize = 14.sp),
+                                cursorBrush = SolidColor(activeTheme.accentColor),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(activeTheme.accentColor)
+                                    .clickable {
+                                        if (isRename) {
+                                            settingsRepo.renameFolder(renamingFolder!!.id, folderNameDraft)
+                                            renamingFolder = null
+                                        } else {
+                                            val pkgs = createFolderDialogForPkg?.let { listOf(it) } ?: emptyList()
+                                            settingsRepo.createFolder(folderNameDraft, pkgs, showInDrawer = true, homePage = 0)
+                                            showCreateFolderDialog = false
+                                            createFolderDialogForPkg = null
+                                        }
+                                    }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(if (isRename) "Simpan" else "Buat", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
-                        )
-                        PopupMenuItemRow(
-                            theme = activeTheme,
-                            title = "Info Aplikasi",
-                            leading = { Icon(Icons.Rounded.Info, null, tint = activeTheme.textPrimary, modifier = Modifier.size(18.dp)) },
-                            onClick = { AppRepository.openAppInfo(context, app.packageName); selectedAppForAction = null }
-                        )
-                        PopupMenuItemRow(
-                            theme = activeTheme,
-                            title = "Hapus Aplikasi",
-                            leading = { Icon(Icons.Rounded.Delete, null, tint = activeTheme.dangerColor, modifier = Modifier.size(18.dp)) },
-                            onClick = { AppRepository.uninstallApp(context, app.packageName); selectedAppForAction = null }
-                        )
-                        PopupMenuItemRow(
-                            theme = activeTheme,
-                            title = "Batal",
-                            leading = { Icon(Icons.Rounded.Close, null, tint = activeTheme.textSecondary, modifier = Modifier.size(18.dp)) },
-                            onClick = { selectedAppForAction = null }
-                        )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { showCreateFolderDialog = false; renamingFolder = null }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("Batal", color = activeTheme.textSecondary, fontSize = 13.sp)
+                            }
+                        }
                     }
                 }
             }

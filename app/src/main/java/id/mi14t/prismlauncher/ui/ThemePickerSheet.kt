@@ -66,10 +66,14 @@ fun ThemePickerSheet(
     onSelectNightTheme: (String) -> Unit,
     onSelectWallpaper: (WallpaperPresetId?) -> Unit,
     onPickGalleryPhoto: () -> Unit,
+    onChangeOverlayPercent: (Int) -> Unit,
+    onChangeDrawerDim: (Int) -> Unit,
+    onSelectHomePageCount: (Int) -> Unit,
     onSelectIconShape: (IconShapeOption) -> Unit,
     onChangeIconSize: (Int) -> Unit,
     onChangeBlur: (Int) -> Unit,
     onChangeDockGap: (Int) -> Unit,
+    onToggleDrawerLabels: (Boolean) -> Unit,
     onToggleNotifDots: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
     onToggleSyncDarkMode: (Boolean) -> Unit,
@@ -134,7 +138,7 @@ fun ThemePickerSheet(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${ThemeRegistry.themes.size} konsep tema · Golden Setup v1.1",
+                        text = "${ThemeRegistry.themes.size} tema · Custom BG & Multi-Layar v1.2",
                         color = activeTheme.textSecondary,
                         fontSize = 12.sp
                     )
@@ -144,8 +148,58 @@ fun ThemePickerSheet(
                 }
             }
 
+            // Custom Background section right near the top for easy access!
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .themedSurface(theme = activeTheme, cornerRadius = 20.dp, inset = true, shadowScale = 0.55f)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Custom Background / Wallpaper", color = activeTheme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                ActionStripButton(activeTheme, "Pilih Foto Sendiri dari Galeri HP", onPickGalleryPhoto)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StudioChip(activeTheme, "Ikut Tema", settings.wallpaperOverrideId == null) { onSelectWallpaper(null) }
+                    WallpaperPresetId.entries
+                        .filter { it != WallpaperPresetId.CUSTOM_GALLERY }
+                        .forEach { preset ->
+                            StudioChip(activeTheme, preset.label, settings.wallpaperOverrideId == preset.id) {
+                                onSelectWallpaper(preset)
+                            }
+                        }
+                }
+                PrecisionSliderRow(
+                    theme = activeTheme,
+                    label = "Overlay Tint Background",
+                    valueText = if (settings.wallpaperOverlayPercent < 0) "Auto" else "${settings.wallpaperOverlayPercent}%",
+                    value = if (settings.wallpaperOverlayPercent < 0) (activeTheme.backgroundOverlay.alpha * 100f) else settings.wallpaperOverlayPercent.toFloat(),
+                    range = 0f..85f,
+                    onValueChange = { onChangeOverlayPercent(it.toInt()) }
+                )
+                PrecisionSliderRow(
+                    theme = activeTheme,
+                    label = "Blur Background",
+                    valueText = if (settings.blurOverride < 0) "Auto" else "${settings.blurOverride}",
+                    value = if (settings.blurOverride < 0) (activeTheme.backdropBlurStrength * 20f) else settings.blurOverride.toFloat(),
+                    range = 0f..20f,
+                    onValueChange = { onChangeBlur(it.toInt()) }
+                )
+                PrecisionSliderRow(
+                    theme = activeTheme,
+                    label = "Transparansi Latar App Drawer",
+                    valueText = "${settings.drawerDimPercent}%",
+                    value = settings.drawerDimPercent.toFloat(),
+                    range = 10f..90f,
+                    onValueChange = { onChangeDrawerDim(it.toInt()) }
+                )
+            }
+
             // Dynamic Theme Registry Cards
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Pilih Konsep Tema", color = activeTheme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 ThemeRegistry.themes.forEach { candidate ->
                     val isSelected = !settings.autoThemeByTime && settings.selectedThemeId == candidate.id
                     ThemeOptionCard(
@@ -157,7 +211,7 @@ fun ThemePickerSheet(
                 }
             }
 
-            // Precision Sliders & Icon Shapes
+            // Home Pages & Icon Precision Sliders
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -165,20 +219,21 @@ fun ThemePickerSheet(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = "Bentuk Ikon & Slider Presisi",
-                    color = activeTheme.textPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Text("Layar Home, Bentuk Ikon & Slider", color = activeTheme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("Jumlah Layar Home", color = activeTheme.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1, 2, 3).forEach { count ->
+                        StudioChip(activeTheme, "$count Layar", settings.homePageCount == count) {
+                            onSelectHomePageCount(count)
+                        }
+                    }
+                }
+                Text("Bentuk Tile Ikon", color = activeTheme.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     IconShapeOption.entries.forEach { shape ->
-                        StudioChip(
-                            theme = activeTheme,
-                            label = shape.label,
-                            selected = settings.iconShape == shape,
-                            onClick = { onSelectIconShape(shape) }
-                        )
+                        StudioChip(activeTheme, shape.label, settings.iconShape == shape) {
+                            onSelectIconShape(shape)
+                        }
                     }
                 }
                 PrecisionSliderRow(
@@ -191,19 +246,18 @@ fun ThemePickerSheet(
                 )
                 PrecisionSliderRow(
                     theme = activeTheme,
-                    label = "Kekuatan Blur",
-                    valueText = if (settings.blurOverride < 0) "Auto" else "${settings.blurOverride}",
-                    value = if (settings.blurOverride < 0) (activeTheme.backdropBlurStrength * 20f) else settings.blurOverride.toFloat(),
-                    range = 0f..20f,
-                    onValueChange = { onChangeBlur(it.toInt()) }
-                )
-                PrecisionSliderRow(
-                    theme = activeTheme,
                     label = "Jarak Dock (atas 3-tombol)",
                     valueText = "${settings.dockBottomGapDp} dp",
                     value = settings.dockBottomGapDp.toFloat(),
                     range = 4f..28f,
                     onValueChange = { onChangeDockGap(it.toInt()) }
+                )
+                ToggleRow(
+                    theme = activeTheme,
+                    title = "Label Nama di App Drawer",
+                    subtitle = "Matikan agar folder & ikon tampil bersih tanpa teks",
+                    checked = settings.showDrawerLabels,
+                    onCheckedChange = onToggleDrawerLabels
                 )
                 ToggleRow(
                     theme = activeTheme,
@@ -215,7 +269,7 @@ fun ThemePickerSheet(
                 ToggleRow(
                     theme = activeTheme,
                     title = "Getaran Halus (Haptic)",
-                    subtitle = "Respon getar ringan saat ketuk menu & folder",
+                    subtitle = "Respon getar ringan saat ketuk & geser",
                     checked = settings.enableHaptics,
                     onCheckedChange = onToggleHaptics
                 )
@@ -242,25 +296,6 @@ fun ThemePickerSheet(
                 }
             }
 
-            // Wallpapers
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Background / Wallpaper", color = activeTheme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    StudioChip(activeTheme, "Ikut Tema", settings.wallpaperOverrideId == null) { onSelectWallpaper(null) }
-                    WallpaperPresetId.entries
-                        .filter { it != WallpaperPresetId.CUSTOM_GALLERY }
-                        .forEach { preset ->
-                            StudioChip(activeTheme, preset.label, settings.wallpaperOverrideId == preset.id) {
-                                onSelectWallpaper(preset)
-                            }
-                        }
-                    StudioChip(activeTheme, "Foto Galeri", settings.wallpaperOverrideId == WallpaperPresetId.CUSTOM_GALLERY.id, onPickGalleryPhoto)
-                }
-            }
-
             // Optional Permissions & Non-Root System Sync
             Column(
                 modifier = Modifier
@@ -270,15 +305,13 @@ fun ThemePickerSheet(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text("Izin Gesture, Badge & Sinkronisasi Sistem", color = activeTheme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-
                 ActionStripButton(
-                    theme = activeTheme,
-                    text = if (hasNotifAccess) "Akses Notifikasi: Aktif" else "Aktifkan Akses Notifikasi (Badge)"
+                    activeTheme,
+                    if (hasNotifAccess) "Akses Notifikasi: Aktif" else "Aktifkan Akses Notifikasi (Badge)"
                 ) { SystemSyncHelper.openNotificationListenerSettings(context) }
-
                 ActionStripButton(
-                    theme = activeTheme,
-                    text = if (hasGestureAccess) "Gesture Swipe/Lock: Aktif" else "Aktifkan Gesture (Opsional · Tanpa Baca Layar)"
+                    activeTheme,
+                    if (hasGestureAccess) "Gesture Swipe/Lock: Aktif" else "Aktifkan Gesture (Opsional · Tanpa Baca Layar)"
                 ) { SystemSyncHelper.openAccessibilitySettings(context) }
 
                 ToggleRow(
