@@ -270,24 +270,34 @@ private fun Modifier.frostedGlassSurface(
 
         val topFill = fillOverride ?: when {
             highlighted -> Color.White.copy(alpha = 0.28f)
-            elevated -> Color.White.copy(alpha = (theme.glassAlpha + 0.08f).coerceAtMost(0.42f))
-            inset -> theme.surfaceInsetColor
+            elevated -> Color.White.copy(alpha = (theme.glassAlpha + 0.06f).coerceAtMost(0.36f))
+            inset -> Color(0xFF080E1A).copy(alpha = 0.44f)
             else -> Color.White.copy(alpha = theme.glassAlpha)
         }
-        val bottomFill = fillOverride?.copy(alpha = (fillOverride.alpha * 0.72f)) ?: when {
-            highlighted -> Color.White.copy(alpha = 0.18f)
-            inset -> theme.surfaceInsetColor.copy(alpha = 0.18f)
-            else -> Color(0xFF141B2B).copy(alpha = 0.36f)
+        val bottomFill = fillOverride?.copy(alpha = (fillOverride.alpha * 0.78f)) ?: when {
+            highlighted -> Color(0xFF141E30).copy(alpha = 0.36f)
+            inset -> Color(0xFF080E1A).copy(alpha = 0.50f)
+            else -> Color(0xFF10182A).copy(alpha = 0.46f)
         }
 
-        // Translucent frosted gradient layer
+        // Translucent frosted gradient layer with subtle dark scrim for legibility
         drawRoundRect(
-            brush = Brush.linearGradient(
-                colors = listOf(topFill, bottomFill),
-                start = Offset.Zero,
-                end = Offset(size.width * 0.7f, size.height)
-            ),
+            brush = Brush.verticalGradient(colors = listOf(topFill, bottomFill)),
             cornerRadius = CornerRadius(radiusPx, radiusPx)
+        )
+
+        // Subtle liquid-glass top edge sheen
+        drawLine(
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.White.copy(alpha = if (highlighted) 0.70f else 0.42f),
+                    Color.Transparent
+                )
+            ),
+            start = Offset(radiusPx * 0.4f, 1.dp.toPx()),
+            end = Offset(size.width - radiusPx * 0.4f, 1.dp.toPx()),
+            strokeWidth = 1.dp.toPx()
         )
 
         // Crisp specular hairline glass border

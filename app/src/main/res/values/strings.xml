@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Prism Launcher</string>
+    <string name="accessibility_service_desc">Opsional: hanya untuk gesture swipe-bawah (buka notifikasi) dan double-tap (kunci layar). Tidak membaca isi layar atau data pribadi.</string>
 </resources>

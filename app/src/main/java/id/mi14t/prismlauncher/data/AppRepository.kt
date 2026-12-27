@@ -91,6 +91,21 @@ object AppRepository {
         return picks
     }
 
+    fun pickDefaultFolders(apps: List<AppEntry>): List<AppFolder> {
+        fun match(keywords: List<String>): List<String> = apps.filter { app ->
+            val lower = "${app.packageName} ${app.label}".lowercase()
+            keywords.any { lower.contains(it) }
+        }.map { it.packageName }.distinct().take(6)
+
+        val finance = match(listOf("bca", "bri", "mandiri", "bni", "dana", "ovo", "gopay", "gojek", "grab", "shopee", "tokopedia", "jago", "seabank"))
+        val media = match(listOf("youtube", "netflix", "spotify", "instagram", "tiktok", "disney", "vidio", "twitch"))
+
+        return buildList {
+            if (finance.size >= 2) add(AppFolder("folder_keuangan", "Keuangan", finance))
+            if (media.size >= 2) add(AppFolder("folder_hiburan", "Hiburan", media))
+        }
+    }
+
     fun launchApp(context: Context, packageName: String) {
         try {
             val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)

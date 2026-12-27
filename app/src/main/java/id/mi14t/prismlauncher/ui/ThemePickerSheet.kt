@@ -30,6 +30,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -46,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import id.mi14t.prismlauncher.data.IconShapeOption
 import id.mi14t.prismlauncher.data.LauncherSettings
 import id.mi14t.prismlauncher.data.SystemSyncHelper
 import id.mi14t.prismlauncher.theme.LauncherThemeSpec
@@ -53,10 +56,6 @@ import id.mi14t.prismlauncher.theme.ThemeRegistry
 import id.mi14t.prismlauncher.theme.WallpaperPresetId
 import id.mi14t.prismlauncher.theme.themedSurface
 
-/**
- * Extensible Theme Picker & Wallpaper Studio sheet.
- * Every theme added to [ThemeRegistry.themes] automatically appears as a preview card here.
- */
 @Composable
 fun ThemePickerSheet(
     activeTheme: LauncherThemeSpec,
@@ -67,19 +66,32 @@ fun ThemePickerSheet(
     onSelectNightTheme: (String) -> Unit,
     onSelectWallpaper: (WallpaperPresetId?) -> Unit,
     onPickGalleryPhoto: () -> Unit,
+    onSelectIconShape: (IconShapeOption) -> Unit,
+    onChangeIconSize: (Int) -> Unit,
+    onChangeBlur: (Int) -> Unit,
+    onChangeDockGap: (Int) -> Unit,
+    onToggleNotifDots: (Boolean) -> Unit,
+    onToggleHaptics: (Boolean) -> Unit,
     onToggleSyncDarkMode: (Boolean) -> Unit,
     onSyncWallpaperNow: () -> Unit,
+    onOpenBackupDialog: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val hasAdbPermission = remember(settings.syncSystemDarkMode) {
         SystemSyncHelper.hasWriteSecureSettings(context)
     }
+    val hasNotifAccess = remember(settings.showNotificationDots) {
+        SystemSyncHelper.isNotificationListenerEnabled(context)
+    }
+    val hasGestureAccess = remember {
+        SystemSyncHelper.isAccessibilityEnabled()
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = if (activeTheme.isLight) 0.25f else 0.50f))
+            .background(Color.Black.copy(alpha = if (activeTheme.isLight) 0.28f else 0.52f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -91,7 +103,7 @@ fun ThemePickerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(top = 48.dp)
+                .padding(top = 44.dp)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -106,7 +118,7 @@ fun ThemePickerSheet(
                 .padding(horizontal = 20.dp, vertical = 18.dp)
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Header
             Row(
@@ -122,27 +134,18 @@ fun ThemePickerSheet(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${ThemeRegistry.themes.size} konsep tema terdaftar (siap ditambah)",
+                        text = "${ThemeRegistry.themes.size} konsep tema · Golden Setup v1.1",
                         color = activeTheme.textSecondary,
                         fontSize = 12.sp
                     )
                 }
-                ThemedIconPill(
-                    theme = activeTheme,
-                    size = 38.dp,
-                    onClick = onDismiss
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Tutup",
-                        tint = activeTheme.textPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                ThemedIconPill(theme = activeTheme, size = 38.dp, onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, "Tutup", tint = activeTheme.textPrimary, modifier = Modifier.size(18.dp))
                 }
             }
 
-            // Theme Cards list (dynamically rendered from ThemeRegistry.themes!)
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Dynamic Theme Registry Cards
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ThemeRegistry.themes.forEach { candidate ->
                     val isSelected = !settings.autoThemeByTime && settings.selectedThemeId == candidate.id
                     ThemeOptionCard(
@@ -154,153 +157,137 @@ fun ThemePickerSheet(
                 }
             }
 
-            // Auto Day / Night schedule (user picks WHICH theme for Day and Night!)
+            // Precision Sliders & Icon Shapes
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .themedSurface(
-                        theme = activeTheme,
-                        cornerRadius = 20.dp,
-                        inset = true,
-                        shadowScale = 0.6f
-                    )
+                    .themedSurface(theme = activeTheme, cornerRadius = 20.dp, inset = true, shadowScale = 0.55f)
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Otomatis Siang / Malam",
-                            color = activeTheme.textPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Ganti tema otomatis jam ${settings.dayStartHour}:00 & ${settings.nightStartHour}:00",
-                            color = activeTheme.textSecondary,
-                            fontSize = 11.sp
-                        )
-                    }
-                    Switch(
-                        checked = settings.autoThemeByTime,
-                        onCheckedChange = onToggleAutoTheme,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = activeTheme.accentColor
-                        )
-                    )
-                }
-
-                if (settings.autoThemeByTime) {
-                    ScheduleThemeRow(
-                        containerTheme = activeTheme,
-                        label = "Tema Siang (${settings.dayStartHour}:00)",
-                        selectedId = settings.dayThemeId,
-                        onSelect = onSelectDayTheme
-                    )
-                    ScheduleThemeRow(
-                        containerTheme = activeTheme,
-                        label = "Tema Malam (${settings.nightStartHour}:00)",
-                        selectedId = settings.nightThemeId,
-                        onSelect = onSelectNightTheme
-                    )
-                }
-            }
-
-            // Wallpaper section
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Background / Wallpaper",
+                    text = "Bentuk Ikon & Slider Presisi",
                     color = activeTheme.textPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconShapeOption.entries.forEach { shape ->
+                        StudioChip(
+                            theme = activeTheme,
+                            label = shape.label,
+                            selected = settings.iconShape == shape,
+                            onClick = { onSelectIconShape(shape) }
+                        )
+                    }
+                }
+                PrecisionSliderRow(
+                    theme = activeTheme,
+                    label = "Ukuran Ikon",
+                    valueText = "${settings.iconSizeDp} dp",
+                    value = settings.iconSizeDp.toFloat(),
+                    range = 44f..68f,
+                    onValueChange = { onChangeIconSize(it.toInt()) }
+                )
+                PrecisionSliderRow(
+                    theme = activeTheme,
+                    label = "Kekuatan Blur",
+                    valueText = if (settings.blurOverride < 0) "Auto" else "${settings.blurOverride}",
+                    value = if (settings.blurOverride < 0) (activeTheme.backdropBlurStrength * 20f) else settings.blurOverride.toFloat(),
+                    range = 0f..20f,
+                    onValueChange = { onChangeBlur(it.toInt()) }
+                )
+                PrecisionSliderRow(
+                    theme = activeTheme,
+                    label = "Jarak Dock (atas 3-tombol)",
+                    valueText = "${settings.dockBottomGapDp} dp",
+                    value = settings.dockBottomGapDp.toFloat(),
+                    range = 4f..28f,
+                    onValueChange = { onChangeDockGap(it.toInt()) }
+                )
+                ToggleRow(
+                    theme = activeTheme,
+                    title = "Badge Notifikasi",
+                    subtitle = if (hasNotifAccess) "Akses notifikasi aktif" else "Perlu izin Akses Notifikasi",
+                    checked = settings.showNotificationDots,
+                    onCheckedChange = onToggleNotifDots
+                )
+                ToggleRow(
+                    theme = activeTheme,
+                    title = "Getaran Halus (Haptic)",
+                    subtitle = "Respon getar ringan saat ketuk menu & folder",
+                    checked = settings.enableHaptics,
+                    onCheckedChange = onToggleHaptics
+                )
+            }
+
+            // Auto Day / Night schedule
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .themedSurface(theme = activeTheme, cornerRadius = 20.dp, inset = true, shadowScale = 0.55f)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ToggleRow(
+                    theme = activeTheme,
+                    title = "Otomatis Siang / Malam",
+                    subtitle = "Ganti tema jam ${settings.dayStartHour}:00 & ${settings.nightStartHour}:00",
+                    checked = settings.autoThemeByTime,
+                    onCheckedChange = onToggleAutoTheme
+                )
+                if (settings.autoThemeByTime) {
+                    ScheduleThemeRow(activeTheme, "Tema Siang (${settings.dayStartHour}:00)", settings.dayThemeId, onSelectDayTheme)
+                    ScheduleThemeRow(activeTheme, "Tema Malam (${settings.nightStartHour}:00)", settings.nightThemeId, onSelectNightTheme)
+                }
+            }
+
+            // Wallpapers
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Background / Wallpaper", color = activeTheme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    WallpaperChip(
-                        theme = activeTheme,
-                        label = "Ikut Tema",
-                        selected = settings.wallpaperOverrideId == null,
-                        onClick = { onSelectWallpaper(null) }
-                    )
+                    StudioChip(activeTheme, "Ikut Tema", settings.wallpaperOverrideId == null) { onSelectWallpaper(null) }
                     WallpaperPresetId.entries
                         .filter { it != WallpaperPresetId.CUSTOM_GALLERY }
                         .forEach { preset ->
-                            WallpaperChip(
-                                theme = activeTheme,
-                                label = preset.label,
-                                selected = settings.wallpaperOverrideId == preset.id,
-                                onClick = { onSelectWallpaper(preset) }
-                            )
+                            StudioChip(activeTheme, preset.label, settings.wallpaperOverrideId == preset.id) {
+                                onSelectWallpaper(preset)
+                            }
                         }
-                    WallpaperChip(
-                        theme = activeTheme,
-                        label = "Pilih Foto Galeri",
-                        selected = settings.wallpaperOverrideId == WallpaperPresetId.CUSTOM_GALLERY.id,
-                        onClick = onPickGalleryPhoto
-                    )
+                    StudioChip(activeTheme, "Foto Galeri", settings.wallpaperOverrideId == WallpaperPresetId.CUSTOM_GALLERY.id, onPickGalleryPhoto)
                 }
             }
 
-            // System Sync (Non-root bridges to HyperOS Settings & Material You!)
+            // Optional Permissions & Non-Root System Sync
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .themedSurface(
-                        theme = activeTheme,
-                        cornerRadius = 20.dp,
-                        inset = true,
-                        shadowScale = 0.6f
-                    )
+                    .themedSurface(theme = activeTheme, cornerRadius = 20.dp, inset = true, shadowScale = 0.55f)
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = "Sinkronisasi Sistem (Non-Root)",
-                    color = activeTheme.textPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Text("Izin Gesture, Badge & Sinkronisasi Sistem", color = activeTheme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Ikut Mode Terang / Gelap HP",
-                            color = activeTheme.textPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = if (hasAdbPermission) {
-                                "Izin aktif — Pengaturan & app ikut berganti"
-                            } else {
-                                "Perlu izin ADB 1x agar tembus ke app sistem"
-                            },
-                            color = activeTheme.textSecondary,
-                            fontSize = 11.sp
-                        )
-                    }
-                    Switch(
-                        checked = settings.syncSystemDarkMode,
-                        onCheckedChange = onToggleSyncDarkMode,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = activeTheme.accentColor
-                        )
-                    )
-                }
+                ActionStripButton(
+                    theme = activeTheme,
+                    text = if (hasNotifAccess) "Akses Notifikasi: Aktif" else "Aktifkan Akses Notifikasi (Badge)"
+                ) { SystemSyncHelper.openNotificationListenerSettings(context) }
+
+                ActionStripButton(
+                    theme = activeTheme,
+                    text = if (hasGestureAccess) "Gesture Swipe/Lock: Aktif" else "Aktifkan Gesture (Opsional · Tanpa Baca Layar)"
+                ) { SystemSyncHelper.openAccessibilitySettings(context) }
+
+                ToggleRow(
+                    theme = activeTheme,
+                    title = "Ikut Mode Terang / Gelap HP",
+                    subtitle = if (hasAdbPermission) "Izin ADB aktif — app sistem ikut berganti" else "Perlu izin ADB 1x agar tembus ke app sistem",
+                    checked = settings.syncSystemDarkMode,
+                    onCheckedChange = onToggleSyncDarkMode
+                )
 
                 if (!hasAdbPermission) {
                     Box(
@@ -326,29 +313,80 @@ fun ThemePickerSheet(
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .themedSurface(
-                            theme = activeTheme,
-                            cornerRadius = 14.dp,
-                            elevated = true,
-                            shadowScale = 0.5f
-                        )
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(onClick = onSyncWallpaperNow)
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Terapkan Wallpaper ke Sistem (Aksen Material You)",
-                        color = activeTheme.textPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                ActionStripButton(activeTheme, "Terapkan Wallpaper ke Sistem (Material You)", onSyncWallpaperNow)
+                ActionStripButton(activeTheme, "Backup & Restore JSON Pengaturan", onOpenBackupDialog)
             }
         }
+    }
+}
+
+@Composable
+private fun ToggleRow(
+    theme: LauncherThemeSpec,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, color = theme.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = theme.textSecondary, fontSize = 10.sp)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = theme.accentColor
+            )
+        )
+    }
+}
+
+@Composable
+private fun PrecisionSliderRow(
+    theme: LauncherThemeSpec,
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit
+) {
+    Column {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = theme.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Text(valueText, color = theme.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = range,
+            colors = SliderDefaults.colors(
+                thumbColor = theme.accentColor,
+                activeTrackColor = theme.accentColor,
+                inactiveTrackColor = theme.textSecondary.copy(alpha = 0.25f)
+            )
+        )
+    }
+}
+
+@Composable
+private fun ActionStripButton(theme: LauncherThemeSpec, text: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .themedSurface(theme = theme, cornerRadius = 13.dp, elevated = true, shadowScale = 0.45f)
+            .clip(RoundedCornerShape(13.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = theme.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -362,23 +400,17 @@ private fun ThemeOptionCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .themedSurface(
-                theme = containerTheme,
-                cornerRadius = 20.dp,
-                highlighted = isSelected,
-                shadowScale = 0.65f
-            )
-            .clip(RoundedCornerShape(20.dp))
+            .themedSurface(theme = containerTheme, cornerRadius = 18.dp, highlighted = isSelected, shadowScale = 0.6f)
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
-            .padding(12.dp),
+            .padding(11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Live mini preview tile using the candidate theme's own palette & style!
         Box(
             modifier = Modifier
-                .size(width = 64.dp, height = 54.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .size(width = 60.dp, height = 50.dp)
+                .clip(RoundedCornerShape(13.dp))
                 .background(
                     Brush.linearGradient(
                         listOf(
@@ -387,69 +419,44 @@ private fun ThemeOptionCard(
                         )
                     )
                 )
-                .border(1.dp, candidateTheme.borderColor.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
-                .padding(8.dp)
+                .border(1.dp, candidateTheme.borderColor.copy(alpha = 0.65f), RoundedCornerShape(13.dp))
+                .padding(7.dp)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(14.dp)
-                    .background(candidateTheme.surfaceColor, RoundedCornerShape(5.dp))
-                    .border(0.6.dp, candidateTheme.borderColorSubtle, RoundedCornerShape(5.dp))
+                    .height(12.dp)
+                    .background(candidateTheme.surfaceColor, RoundedCornerShape(4.dp))
+                    .border(0.6.dp, candidateTheme.borderColorSubtle, RoundedCornerShape(4.dp))
             )
             Row(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 repeat(3) { idx ->
                     Box(
                         modifier = Modifier
-                            .size(12.dp)
-                            .background(
-                                candidateTheme.previewSwatches.getOrElse(idx) { candidateTheme.accentColor },
-                                CircleShape
-                            )
+                            .size(11.dp)
+                            .background(candidateTheme.previewSwatches.getOrElse(idx) { candidateTheme.accentColor }, CircleShape)
                     )
                 }
             }
         }
 
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = candidateTheme.name,
-                color = containerTheme.textPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = candidateTheme.subtitle,
-                color = containerTheme.textSecondary,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Text(candidateTheme.name, color = containerTheme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(candidateTheme.subtitle, color = containerTheme.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
 
         if (isSelected) {
             Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .background(containerTheme.accentColor, CircleShape),
+                modifier = Modifier.size(26.dp).background(containerTheme.accentColor, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = "Aktif",
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp)
-                )
+                Icon(Icons.Rounded.Check, "Aktif", tint = Color.White, modifier = Modifier.size(15.dp))
             }
         } else {
-            Spacer(modifier = Modifier.width(28.dp))
+            Spacer(modifier = Modifier.width(26.dp))
         }
     }
 }
@@ -462,55 +469,32 @@ private fun ScheduleThemeRow(
     onSelect: (String) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = label,
-            color = containerTheme.textSecondary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold
-        )
+        Text(label, color = containerTheme.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ThemeRegistry.themes.forEach { t ->
-                WallpaperChip(
-                    theme = containerTheme,
-                    label = t.name,
-                    selected = t.id == selectedId,
-                    onClick = { onSelect(t.id) }
-                )
+                StudioChip(containerTheme, t.name, t.id == selectedId) { onSelect(t.id) }
             }
         }
     }
 }
 
 @Composable
-private fun WallpaperChip(
-    theme: LauncherThemeSpec,
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
+private fun StudioChip(theme: LauncherThemeSpec, label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .themedSurface(
-                theme = theme,
-                cornerRadius = 14.dp,
-                elevated = !selected,
-                highlighted = selected,
-                shadowScale = 0.45f
-            )
-            .clip(RoundedCornerShape(14.dp))
+            .themedSurface(theme = theme, cornerRadius = 13.dp, elevated = !selected, highlighted = selected, shadowScale = 0.42f)
+            .clip(RoundedCornerShape(13.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             color = if (selected) theme.accentColor else theme.textPrimary,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1
         )
