@@ -238,6 +238,16 @@ fun LauncherScreen(
         }
     }
 
+    val homeRoleLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (SystemSyncHelper.isDefaultHomeLauncher(context)) {
+            Toast.makeText(context, "Prism Launcher aktif sebagai Launcher Utama!", Toast.LENGTH_SHORT).show()
+        } else {
+            SystemSyncHelper.openHomeSettings(context)
+        }
+    }
+
     // Overlays
     var showPopupMenu by remember { mutableStateOf(false) }
     var showThemePicker by remember { mutableStateOf(false) }
@@ -558,7 +568,21 @@ fun LauncherScreen(
                         Toast.makeText(context, "Memperbarui cuaca GPS...", Toast.LENGTH_SHORT).show()
                     },
                     onOpenSystemSettings = { showPopupMenu = false; SystemSyncHelper.openSystemSettings(context) },
-                    onSetDefaultHome = { showPopupMenu = false; SystemSyncHelper.openHomeSettings(context) },
+                    onSetDefaultHome = {
+                        showPopupMenu = false
+                        val roleIntent = SystemSyncHelper.createHomeRoleIntent(context)
+                        if (roleIntent != null) {
+                            try {
+                                homeRoleLauncher.launch(roleIntent)
+                            } catch (_: Exception) {
+                                SystemSyncHelper.openHomeSettings(context)
+                            }
+                        } else if (SystemSyncHelper.isDefaultHomeLauncher(context)) {
+                            Toast.makeText(context, "Sudah aktif sebagai Launcher Default!", Toast.LENGTH_SHORT).show()
+                        } else {
+                            SystemSyncHelper.openHomeSettings(context)
+                        }
+                    },
                     onDismiss = { showPopupMenu = false }
                 )
             }

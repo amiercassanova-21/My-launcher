@@ -37,8 +37,10 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:launchMode="singleTask"
+            android:resumeWhilePausing="true"
             android:screenOrientation="portrait"
             android:stateNotNeeded="true"
+            android:taskAffinity=""
             android:windowSoftInputMode="adjustResize">
 
             <!-- Standard app icon launch -->

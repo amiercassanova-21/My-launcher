@@ -115,7 +115,36 @@ object SystemSyncHelper {
     fun expandNotificationShade(): Boolean = LauncherAccessibilityService.openNotifications()
     fun lockScreen(): Boolean = LauncherAccessibilityService.lockScreen()
 
-    fun openHomeSettings(context: Context) = startSafe(context, Settings.ACTION_HOME_SETTINGS)
+    fun isDefaultHomeLauncher(context: Context): Boolean {
+        return try {
+            val rm = context.getSystemService(Context.ROLE_SERVICE) as android.app.role.RoleManager
+            rm.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun createHomeRoleIntent(context: Context): Intent? {
+        return try {
+            val rm = context.getSystemService(Context.ROLE_SERVICE) as android.app.role.RoleManager
+            if (rm.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME) &&
+                !rm.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)
+            ) {
+                rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME)
+            } else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun openHomeSettings(context: Context) {
+        val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        try {
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            startSafe(context, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+        }
+    }
     fun openWifiSettings(context: Context) = startSafe(context, Settings.ACTION_WIFI_SETTINGS)
     fun openNotificationListenerSettings(context: Context) =
         startSafe(context, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
