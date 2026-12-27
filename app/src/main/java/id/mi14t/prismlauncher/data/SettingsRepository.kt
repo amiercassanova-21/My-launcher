@@ -55,7 +55,7 @@ data class LauncherSettings(
     /** -1 = follow theme blurStrength automatically; 0..20 = manual blur strength. */
     val blurOverride: Int = -1,
     val drawerBlurStrength: Int = 14,
-    val drawerDimPercent: Int = 55,
+    val drawerDimPercent: Int = 86,
     val wrapIcons: Boolean = true,
     val showAppLabels: Boolean = true,
     val showDrawerLabels: Boolean = true,
@@ -152,7 +152,7 @@ class SettingsRepository(context: Context) {
             wallpaperOverlayPercent = prefs.getInt("wallpaper_overlay_percent", -1).coerceIn(-1, 85),
             blurOverride = prefs.getInt("blur_override", -1).coerceIn(-1, 20),
             drawerBlurStrength = prefs.getInt("drawer_blur_strength", 14).coerceIn(0, 20),
-            drawerDimPercent = prefs.getInt("drawer_dim_percent", 55).coerceIn(10, 90),
+            drawerDimPercent = prefs.getInt("drawer_dim_percent", 86).coerceIn(10, 92),
             wrapIcons = prefs.getBoolean("wrap_icons", true),
             showAppLabels = prefs.getBoolean("show_app_labels", true),
             showDrawerLabels = prefs.getBoolean("show_drawer_labels", true),
@@ -304,6 +304,33 @@ class SettingsRepository(context: Context) {
                 current.copy(homePage3Packages = list, homePageCount = 3)
             }
         }
+    }
+
+    /** Moves an app cleanly to [targetPage] (1, 2, or 3), removing duplicates on other pages. */
+    fun moveAppToPage(packageName: String, targetPage: Int) = update { current ->
+        val p1 = current.homePage1Packages.filterNot { it == packageName }.toMutableList()
+        val p2 = current.homePage2Packages.filterNot { it == packageName }.toMutableList()
+        val p3 = current.homePage3Packages.filterNot { it == packageName }.toMutableList()
+        val page = targetPage.coerceIn(1, 3)
+        when (page) {
+            1 -> p1.add(packageName)
+            2 -> p2.add(packageName)
+            else -> p3.add(packageName)
+        }
+        current.copy(
+            homePage1Packages = p1,
+            homePage2Packages = p2,
+            homePage3Packages = p3,
+            homePageCount = maxOf(current.homePageCount, page)
+        )
+    }
+
+    fun removeFromHome(packageName: String) = update { current ->
+        current.copy(
+            homePage1Packages = current.homePage1Packages.filterNot { it == packageName },
+            homePage2Packages = current.homePage2Packages.filterNot { it == packageName },
+            homePage3Packages = current.homePage3Packages.filterNot { it == packageName }
+        )
     }
 
     fun toggleDockPin(packageName: String) = update { current ->

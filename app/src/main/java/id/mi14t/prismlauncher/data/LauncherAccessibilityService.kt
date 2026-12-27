@@ -37,6 +37,9 @@ class LauncherAccessibilityService : AccessibilityService() {
         fun openNotifications(): Boolean =
             instance?.performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS) ?: false
 
+        fun openQuickSettings(): Boolean =
+            instance?.performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS) ?: false
+
         fun lockScreen(): Boolean =
             instance?.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) ?: false
     }

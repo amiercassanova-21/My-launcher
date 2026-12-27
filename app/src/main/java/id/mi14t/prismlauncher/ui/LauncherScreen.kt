@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -21,8 +22,17 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -252,6 +262,10 @@ fun LauncherScreen(
     var folderNameDraft by remember { mutableStateOf("") }
     var renamingFolder by remember { mutableStateOf<AppFolder?>(null) }
     var selectedAppForAction by remember { mutableStateOf<AppEntry?>(null) }
+    var actionFromHomePage by remember { mutableIntStateOf(0) } // 0 = drawer/dock, 1..3 = home page
+    var draggingHomeApp by remember { mutableStateOf<AppEntry?>(null) }
+    var dragOffsetX by remember { mutableStateOf(0f) }
+    var dragOffsetY by remember { mutableStateOf(0f) }
     var pickFolderForApp by remember { mutableStateOf<AppEntry?>(null) }
     var renameTargetApp by remember { mutableStateOf<AppEntry?>(null) }
     var renameDraft by remember { mutableStateOf("") }
@@ -259,14 +273,16 @@ fun LauncherScreen(
     var backupDraft by remember { mutableStateOf("") }
 
     val homePagerState = rememberPagerState(initialPage = 0, pageCount = { settings.homePageCount })
+    val homeAlpha by animateFloatAsState(targetValue = if (showAppDrawer) 0f else 1f, label = "homeAlpha")
 
-    BackHandler(
-        enabled = showBackupDialog || showCreateFolderDialog || renamingFolder != null ||
-            renameTargetApp != null || pickFolderForApp != null || manageFolder != null ||
-            selectedAppForAction != null || openFolder != null || showThemePicker ||
-            showPopupMenu || showAppDrawer
-    ) {
+    val hasAnyModalOpen = showBackupDialog || showCreateFolderDialog || renamingFolder != null ||
+        renameTargetApp != null || pickFolderForApp != null || manageFolder != null ||
+        selectedAppForAction != null || openFolder != null || showThemePicker ||
+        showPopupMenu || showAppDrawer || draggingHomeApp != null
+
+    BackHandler(enabled = hasAnyModalOpen) {
         when {
+            draggingHomeApp != null -> draggingHomeApp = null
             showBackupDialog -> showBackupDialog = false
             showCreateFolderDialog -> showCreateFolderDialog = false
             renamingFolder != null -> renamingFolder = null
@@ -281,12 +297,23 @@ fun LauncherScreen(
         }
     }
 
-    fun handleSwipeDown() {
+    fun handleSwipeDownNotifications() {
         tickHaptic()
-        if (!SystemSyncHelper.expandNotificationShade()) {
+        if (!SystemSyncHelper.expandNotificationShade(context)) {
             Toast.makeText(
                 context,
-                "Aktifkan 'Prism Launcher Gestures' di Aksesibilitas untuk swipe notifikasi",
+                "Aktifkan 'Prism Launcher Gestures' di Aksesibilitas untuk panel notifikasi",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    fun handleSwipeDownControlCenter() {
+        tickHaptic()
+        if (!SystemSyncHelper.expandQuickSettings(context)) {
+            Toast.makeText(
+                context,
+                "Aktifkan 'Prism Launcher Gestures' di Aksesibilitas untuk Pusat Kontrol",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -315,24 +342,41 @@ fun LauncherScreen(
                     onDoubleClick = { handleDoubleTapLock() },
                     onLongClick = { tickHaptic(); showPopupMenu = true }
                 )
-                .pointerInput(Unit) {
-                    var totalDrag = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = { totalDrag = 0f },
-                        onVerticalDrag = { _, dragAmount ->
-                            totalDrag += dragAmount
-                            if (!showAppDrawer && !showThemePicker && openFolder == null && manageFolder == null) {
-                                if (totalDrag < -80f) {
+                .pointerInput(hasAnyModalOpen) {
+                    if (hasAnyModalOpen) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val startX = down.position.x
+                        val startY = down.position.y
+                        val halfWidth = size.width / 2f
+                        var triggered = false
+
+                        while (true) {
+                            val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            val dx = change.position.x - startX
+                            val dy = change.position.y - startY
+
+                            // Trigger strictly on vertical drags so HorizontalPager & taps keep working smoothly
+                            if (!triggered && abs(dy) > 72f && abs(dy) > abs(dx) * 1.35f) {
+                                triggered = true
+                                if (dy < 0f) {
+                                    // Swipe UP anywhere on Home -> App Drawer
                                     tickHaptic()
                                     showAppDrawer = true
-                                    totalDrag = 0f
-                                } else if (totalDrag > 130f) {
-                                    handleSwipeDown()
-                                    totalDrag = 0f
+                                } else {
+                                    // Swipe DOWN split: Left half -> Notifications, Right half -> Control Center
+                                    if (startX < halfWidth) {
+                                        handleSwipeDownNotifications()
+                                    } else {
+                                        handleSwipeDownControlCenter()
+                                    }
                                 }
+                                break
                             }
                         }
-                    )
+                    }
                 }
         ) {
             wallpaperBitmap?.let { bmp ->
@@ -351,10 +395,11 @@ fun LauncherScreen(
                     .background(activeTheme.backgroundOverlay.copy(alpha = effectiveOverlayAlpha))
             )
 
-            // Main Multi-Page Home Layout
+            // Main Multi-Page Home Layout (smoothly hides behind App Drawer to eliminate ghost text!)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .graphicsLayer { alpha = homeAlpha }
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -408,7 +453,7 @@ fun LauncherScreen(
 
                                 if (settings.showQuickPills) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        ThemedIconPill(activeTheme, size = 38.dp, onClick = { handleSwipeDown() }) {
+                                        ThemedIconPill(activeTheme, size = 38.dp, onClick = { handleSwipeDownNotifications() }) {
                                             BellGlyph(activeTheme.textPrimary, Modifier.size(17.dp))
                                         }
                                         ThemedIconPill(activeTheme, size = 38.dp, onClick = { tickHaptic(); showThemePicker = true }) {
@@ -493,7 +538,7 @@ fun LauncherScreen(
                                             badgeCount = badge,
                                             tileSize = effectiveTile,
                                             onClick = { tickHaptic(); AppRepository.launchApp(context, app.packageName) },
-                                            onLongClick = { tickHaptic(); selectedAppForAction = app }
+                                            onLongClick = { tickHaptic(); actionFromHomePage = pageNumber; selectedAppForAction = app }
                                         )
                                     }
                                     is HomeGridItem.Folder -> {
@@ -594,7 +639,7 @@ fun LauncherScreen(
                             badgeCount = badge,
                             tileSize = dockTileSize,
                             onClick = { tickHaptic(); AppRepository.launchApp(context, app.packageName) },
-                            onLongClick = { tickHaptic(); selectedAppForAction = app }
+                            onLongClick = { tickHaptic(); actionFromHomePage = 0; selectedAppForAction = app }
                         )
                     }
                 }
@@ -774,7 +819,7 @@ fun LauncherScreen(
                         showAppDrawer = false
                         AppRepository.launchApp(context, app.packageName)
                     },
-                    onLongPressApp = { app -> tickHaptic(); selectedAppForAction = app },
+                    onLongPressApp = { app -> tickHaptic(); actionFromHomePage = 0; selectedAppForAction = app },
                     onOpenFolder = { f -> tickHaptic(); openFolder = f },
                     onLongPressFolder = { f -> tickHaptic(); manageFolder = f },
                     onCreateFolderClick = {
@@ -843,8 +888,9 @@ fun LauncherScreen(
 
             // Long-press app action menu
             selectedAppForAction?.let { app ->
-                val pinnedP1 = settings.homePage1Packages.contains(app.packageName)
-                val pinnedP2 = settings.homePage2Packages.contains(app.packageName)
+                val isOnAnyHome = settings.homePage1Packages.contains(app.packageName) ||
+                    settings.homePage2Packages.contains(app.packageName) ||
+                    settings.homePage3Packages.contains(app.packageName)
                 val pinnedDock = settings.dockPackages.contains(app.packageName)
                 val isHidden = settings.hiddenPackages.contains(app.packageName)
                 Box(
@@ -870,12 +916,63 @@ fun LauncherScreen(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
-                        PopupMenuItemRow(activeTheme, if (pinnedP1) "Lepas dari Layar 1" else "Sematkan ke Layar 1", leading = {
-                            Icon(Icons.Rounded.Home, null, tint = activeTheme.textPrimary, modifier = Modifier.size(17.dp))
-                        }) { settingsRepo.toggleHomePagePin(1, app.packageName); selectedAppForAction = null }
-                        PopupMenuItemRow(activeTheme, if (pinnedP2) "Lepas dari Layar 2" else "Sematkan ke Layar 2", leading = {
-                            Icon(Icons.Rounded.Home, null, tint = activeTheme.textSecondary, modifier = Modifier.size(17.dp))
-                        }) { settingsRepo.toggleHomePagePin(2, app.packageName); selectedAppForAction = null }
+                        if (actionFromHomePage == 0) {
+                            // Clean single button from App Drawer / Dock!
+                            PopupMenuItemRow(
+                                activeTheme,
+                                if (isOnAnyHome) "Hapus dari Layar Utama" else "Tambah ke Layar Utama",
+                                leading = {
+                                    Icon(Icons.Rounded.Home, null, tint = activeTheme.textPrimary, modifier = Modifier.size(17.dp))
+                                }
+                            ) {
+                                if (isOnAnyHome) {
+                                    settingsRepo.removeFromHome(app.packageName)
+                                } else {
+                                    val target = (homePagerState.currentPage + 1).coerceIn(1, 3)
+                                    settingsRepo.moveAppToPage(app.packageName, target)
+                                    Toast.makeText(context, "Ditambahkan ke Layar $target", Toast.LENGTH_SHORT).show()
+                                }
+                                selectedAppForAction = null
+                            }
+                        } else {
+                            // From Home: Slide/Move smoothly between Layar 1 <-> Layar 2!
+                            val targetPage = if (actionFromHomePage == 1) 2 else 1
+                            PopupMenuItemRow(
+                                activeTheme,
+                                if (actionFromHomePage == 1) "Geser / Pindah ke Layar 2" else "Geser / Pindah ke Layar 1",
+                                leading = {
+                                    Icon(Icons.Rounded.Home, null, tint = activeTheme.accentColor, modifier = Modifier.size(17.dp))
+                                }
+                            ) {
+                                settingsRepo.moveAppToPage(app.packageName, targetPage)
+                                selectedAppForAction = null
+                                scope.launch {
+                                    homePagerState.animateScrollToPage((targetPage - 1).coerceIn(0, settings.homePageCount - 1))
+                                }
+                            }
+                            PopupMenuItemRow(
+                                activeTheme,
+                                "Seret Ikon ke Tepi Layar…",
+                                leading = {
+                                    PaletteGlyph(activeTheme.textPrimary, Modifier.size(17.dp))
+                                }
+                            ) {
+                                dragOffsetX = 0f
+                                dragOffsetY = 0f
+                                draggingHomeApp = app
+                                selectedAppForAction = null
+                            }
+                            PopupMenuItemRow(
+                                activeTheme,
+                                "Hapus dari Layar Utama",
+                                leading = {
+                                    Icon(Icons.Rounded.Close, null, tint = activeTheme.textSecondary, modifier = Modifier.size(17.dp))
+                                }
+                            ) {
+                                settingsRepo.removeFromHome(app.packageName)
+                                selectedAppForAction = null
+                            }
+                        }
                         PopupMenuItemRow(activeTheme, if (pinnedDock) "Lepas dari Dock" else "Sematkan ke Dock", leading = {
                             PaletteGlyph(activeTheme.textPrimary, Modifier.size(17.dp))
                         }) { settingsRepo.toggleDockPin(app.packageName); selectedAppForAction = null }
@@ -897,6 +994,115 @@ fun LauncherScreen(
                         PopupMenuItemRow(activeTheme, "Batal", leading = {
                             Icon(Icons.Rounded.Close, null, tint = activeTheme.textSecondary, modifier = Modifier.size(17.dp))
                         }) { selectedAppForAction = null }
+                    }
+                }
+            }
+
+            // Interactive Edge-Drag Overlay to physically slide an app between Layar 1 and Layar 2!
+            draggingHomeApp?.let { dragApp ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.48f))
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            draggingHomeApp = null
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    // Left edge zone: Layar 1
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(start = 10.dp)
+                            .width(86.dp)
+                            .height(180.dp)
+                            .themedSurface(
+                                theme = activeTheme,
+                                cornerRadius = 22.dp,
+                                highlighted = dragOffsetX < -160f,
+                                elevated = true,
+                                shadowScale = 0.7f
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("←\nLayar 1", color = activeTheme.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    // Right edge zone: Layar 2
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 10.dp)
+                            .width(86.dp)
+                            .height(180.dp)
+                            .themedSurface(
+                                theme = activeTheme,
+                                cornerRadius = 22.dp,
+                                highlighted = dragOffsetX > 160f,
+                                elevated = true,
+                                shadowScale = 0.7f
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("→\nLayar 2", color = activeTheme.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    // Draggable app icon in center
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .offset { IntOffset(dragOffsetX.roundToInt(), dragOffsetY.roundToInt()) }
+                            .pointerInput(dragApp.packageName) {
+                                detectDragGestures(
+                                    onDragEnd = {
+                                        val dest = when {
+                                            dragOffsetX < -160f -> 1
+                                            dragOffsetX > 160f -> 2
+                                            else -> 0
+                                        }
+                                        if (dest > 0) {
+                                            tickHaptic()
+                                            settingsRepo.moveAppToPage(dragApp.packageName, dest)
+                                            Toast.makeText(context, "${dragApp.label} dipindah ke Layar $dest", Toast.LENGTH_SHORT).show()
+                                            scope.launch {
+                                                homePagerState.animateScrollToPage((dest - 1).coerceIn(0, 1))
+                                            }
+                                        }
+                                        draggingHomeApp = null
+                                        dragOffsetX = 0f
+                                        dragOffsetY = 0f
+                                    },
+                                    onDragCancel = {
+                                        draggingHomeApp = null
+                                        dragOffsetX = 0f
+                                        dragOffsetY = 0f
+                                    },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragOffsetX += amount.x
+                                        dragOffsetY += amount.y
+                                    }
+                                )
+                            }
+                    ) {
+                        AppIconTile(
+                            theme = activeTheme,
+                            app = dragApp,
+                            displayLabel = settings.displayLabel(dragApp.packageName, dragApp.label),
+                            wrapIcon = settings.wrapIcons,
+                            showLabel = true,
+                            iconShape = settings.iconShape,
+                            badgeCount = 0,
+                            tileSize = 72.dp,
+                            onClick = {},
+                            onLongClick = {}
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            "Geser kiri / kanan untuk pindah layar",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
                 }
             }

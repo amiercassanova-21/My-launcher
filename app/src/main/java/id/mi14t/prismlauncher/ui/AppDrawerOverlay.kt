@@ -108,7 +108,7 @@ fun AppDrawerOverlay(
         }
     }
 
-    val dimAlpha = (drawerDimPercent / 100f).coerceIn(0.10f, 0.92f)
+    val dimAlpha = (drawerDimPercent / 100f).coerceIn(0.10f, 0.94f)
 
     Box(
         modifier = Modifier

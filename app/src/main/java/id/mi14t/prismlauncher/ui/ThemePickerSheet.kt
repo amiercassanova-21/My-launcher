@@ -189,10 +189,10 @@ fun ThemePickerSheet(
                 )
                 PrecisionSliderRow(
                     theme = activeTheme,
-                    label = "Transparansi Latar App Drawer",
+                    label = "Opasitas Latar App Drawer",
                     valueText = "${settings.drawerDimPercent}%",
                     value = settings.drawerDimPercent.toFloat(),
-                    range = 10f..90f,
+                    range = 10f..92f,
                     onValueChange = { onChangeDrawerDim(it.toInt()) }
                 )
             }

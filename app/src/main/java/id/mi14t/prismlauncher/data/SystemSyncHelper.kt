@@ -112,7 +112,32 @@ object SystemSyncHelper {
         )
     }
 
-    fun expandNotificationShade(): Boolean = LauncherAccessibilityService.openNotifications()
+    @android.annotation.SuppressLint("WrongConstant")
+    fun expandNotificationShade(context: Context): Boolean {
+        if (LauncherAccessibilityService.openNotifications()) return true
+        return try {
+            val sbService = context.getSystemService("statusbar")
+            val sbManager = Class.forName("android.app.StatusBarManager")
+            sbManager.getMethod("expandNotificationsPanel").invoke(sbService)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @android.annotation.SuppressLint("WrongConstant")
+    fun expandQuickSettings(context: Context): Boolean {
+        if (LauncherAccessibilityService.openQuickSettings()) return true
+        return try {
+            val sbService = context.getSystemService("statusbar")
+            val sbManager = Class.forName("android.app.StatusBarManager")
+            sbManager.getMethod("expandSettingsPanel").invoke(sbService)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun lockScreen(): Boolean = LauncherAccessibilityService.lockScreen()
 
     fun isDefaultHomeLauncher(context: Context): Boolean {
