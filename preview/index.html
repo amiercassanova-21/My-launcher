@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pratinjau Interaktif — My Launcher (Xiaomi 14T Pro)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Phone transitions */
+    .theme-smooth {
+      transition: background 260ms ease, background-color 260ms ease, color 220ms ease,
+                  border-color 240ms ease, box-shadow 260ms ease, backdrop-filter 260ms ease;
+    }
+
+    /* Authentic 3-button Xiaomi frame shadow */
+    .phone-frame {
+      width: 340px;
+      height: 736px;
+      border-radius: 44px;
+      padding: 10px;
+      background: linear-gradient(145deg, #272b33 0%, #121418 55%, #1e222a 100%);
+      box-shadow: 0 28px 64px -18px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.12) inset;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .phone-screen {
+      width: 100%;
+      height: 100%;
+      border-radius: 35px;
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      user-select: none;
+    }
+    .punch-hole {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #0a0b0d;
+      box-shadow: 0 0 0 1.5px rgba(255,255,255,0.10);
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 40;
+    }
+    .tap-bounce:active { transform: scale(0.95); }
+    .tap-bounce { transition: transform 120ms ease; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-7">
+    <!-- Top Header -->
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--border)]">
+      <div>
+        <h1 class="text-lg sm:text-xl font-bold tracking-tight">Pratinjau Interaktif — My Launcher</h1>
+        <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+          Simulasi layar <b>Xiaomi 14T Pro (20:9 · 3-tombol navigasi)</b> — coba semua 6 tema, menu popup, App Drawer &amp; jadwal otomatis sebelum fix.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span id="activeBadge" class="px-2.5 py-1 rounded-full border border-[var(--border)] bg-[var(--card)] font-semibold">
+          Tema: Neumorphism
+        </span>
+        <span id="syncPolarityBadge" class="px-2.5 py-1 rounded-full border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]">
+          Mode Sistem: Terang
+        </span>
+      </div>
+    </div>
+
+    <!-- Main Split Layout -->
+    <div class="mt-6 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-7">
+      <!-- LEFT: Xiaomi 14T Pro Mockup -->
+      <div class="flex flex-col items-center gap-2.5">
+        <div class="phone-frame">
+          <div class="phone-screen" id="phoneScreen">
+            <div class="punch-hole"></div>
+
+            <!-- Wallpaper SVG Layer -->
+            <div id="wallpaperLayer" class="absolute inset-0 z-0 transition-all duration-300"></div>
+            <!-- Overlay Tint Layer -->
+            <div id="overlayLayer" class="absolute inset-0 z-0 theme-smooth"></div>
+
+            <!-- Status Bar -->
+            <div id="statusBar" class="relative z-20 flex items-center justify-between px-6 pt-2.5 pb-1 text-xs font-semibold theme-smooth" style="font-size:11px;">
+              <span id="statusTime">19:53</span>
+              <span class="flex items-center gap-1.5 opacity-90">
+                <svg width="13" height="10" viewBox="0 0 13 10" fill="currentColor"><rect x="0" y="6" width="2" height="4" rx="0.6"/><rect x="3.5" y="4" width="2" height="6" rx="0.6"/><rect x="7" y="2" width="2" height="8" rx="0.6"/><rect x="10.5" y="0" width="2" height="10" rx="0.6"/></svg>
+                <svg width="14" height="10" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 4.2a9.8 9.8 0 0113 0"/><path d="M4.2 7a6 6 0 017.6 0"/><circle cx="8" cy="10" r="1.2" fill="currentColor" stroke="none"/></svg>
+                <span class="px-1 rounded border border-current" style="font-size:9px;line-height:1.2;">94%</span>
+              </span>
+            </div>
+
+            <!-- Main Home Area -->
+            <div id="homeArea" class="relative z-10 flex-1 flex flex-col px-4 pt-2 pb-2 min-h-0" onclick="handleEmptyTap(event)">
+              <!-- Clock Header + Quick Pills -->
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div id="clockDisplay" class="text-[34px] font-bold leading-none tracking-tight theme-smooth">19:53</div>
+                  <div class="leading-tight">
+                    <div id="periodDisplay" class="text-[10px] font-bold tracking-wider uppercase theme-smooth">MALAM</div>
+                    <div id="dateDisplay" class="text-[10px] font-medium opacity-75 theme-smooth">27 DES 2026</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button onclick="showToast('Membuka Pengaturan Wi-Fi…')" title="Wi-Fi" class="phone-pill w-9 h-9 rounded-full flex items-center justify-center tap-bounce theme-smooth">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M5 12.55a11 11 0 0114.08 0"/><path d="M8.53 16.11a6 6 0 016.95 0"/><circle cx="12" cy="19.5" r="1.2" fill="currentColor" stroke="none"/></svg>
+                  </button>
+                  <button onclick="toggleStudioSheet(true)" title="Studio Tema" class="phone-pill w-9 h-9 rounded-full flex items-center justify-center tap-bounce theme-smooth">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="14.5" cy="9" r="1.2" fill="currentColor"/><circle cx="15.5" cy="14" r="1.2" fill="currentColor"/><circle cx="10" cy="15.5" r="1.2" fill="currentColor"/></svg>
+                  </button>
+                  <button onclick="togglePopupMenu()" id="menuBtn" title="Menu" class="phone-pill w-9 h-9 rounded-full flex items-center justify-center tap-bounce theme-smooth">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33h.01a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51h.01a1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v.01a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Weather Card -->
+              <div id="weatherCardWrap" class="mt-3.5">
+                <div id="weatherCard" onclick="cycleCity()" class="p-3.5 cursor-pointer tap-bounce theme-smooth">
+                  <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-1 font-bold tracking-wider uppercase" style="font-size:10px;">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 00-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 00-7-7zm0 9.5a2.5 2.5 0 110-5 2.5 2.5 0 010 5z"/></svg>
+                      <span id="weatherCity">TUBAN</span>
+                      <span class="opacity-55 font-normal normal-case tracking-normal ml-1">(GPS)</span>
+                    </div>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" class="opacity-70"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>
+                  </div>
+                  <div class="mt-2 flex items-center justify-between gap-2">
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <svg id="weatherMainIcon" width="32" height="32" viewBox="0 0 36 36" fill="currentColor"></svg>
+                        <span id="weatherTemp" class="text-[32px] font-bold leading-none">28°</span>
+                      </div>
+                      <div id="weatherCond" class="text-[12px] font-semibold mt-1">Cerah Berawan</div>
+                    </div>
+                    <div id="hourlyWell" class="px-2.5 py-1.5 flex items-center gap-2.5 theme-smooth"></div>
+                  </div>
+                  <div class="mt-2.5 grid grid-cols-2 gap-2">
+                    <div id="aqiPill" class="px-2 py-1 text-center font-semibold truncate theme-smooth" style="font-size:10px;">AQI 48 · Baik</div>
+                    <div id="rainPill" class="px-2 py-1 text-center font-semibold truncate theme-smooth" style="font-size:10px;">Hujan 20%</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Home App Grid -->
+              <div id="homeGrid" class="mt-4 flex-1 grid gap-x-2 gap-y-3 content-start overflow-hidden"></div>
+
+              <!-- Bottom Recessed Dock -->
+              <div id="dockContainer" class="mt-2 px-3 py-2.5 flex items-center justify-between theme-smooth">
+                <button onclick="toggleAppDrawer(true)" title="App Drawer" id="drawerBtn" class="w-12 h-12 flex items-center justify-center tap-bounce theme-smooth">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                    <rect x="3" y="3" width="4.5" height="4.5" rx="1.2"/>
+                    <rect x="9.75" y="3" width="4.5" height="4.5" rx="1.2"/>
+                    <rect x="16.5" y="3" width="4.5" height="4.5" rx="1.2"/>
+                    <rect x="3" y="9.75" width="4.5" height="4.5" rx="1.2"/>
+                    <rect x="9.75" y="9.75" width="4.5" height="4.5" rx="1.2"/>
+                    <rect x="16.5" y="9.75" width="4.5" height="4.5" rx="1.2"/>
+                    <rect x="3" y="16.5" width="4.5" height="4.5" rx="1.2"/>
+                    <rect x="9.75" y="16.5" width="4.5" height="4.5" rx="1.2"/>
+                    <rect x="16.5" y="16.5" width="4.5" height="4.5" rx="1.2"/>
+                  </svg>
+                </button>
+                <div id="dockApps" class="flex-1 flex items-center justify-around pl-2"></div>
+              </div>
+            </div>
+
+            <!-- Reference-Style Popup Menu -->
+            <div id="popupMenu" class="hidden absolute top-[62px] right-4 z-30 w-[235px] p-2.5 flex flex-col gap-1 theme-smooth">
+              <button onclick="togglePopupMenu(false); toggleStudioSheet(true)" id="popupThemeBtn" class="w-full px-3 py-2 flex items-center gap-2.5 text-left text-[12px] font-bold tap-bounce theme-smooth">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="14.5" cy="9" r="1.2" fill="currentColor"/><circle cx="15" cy="14" r="1.2" fill="currentColor"/></svg>
+                <span id="popupThemeLabel" class="truncate">Tema: Neumorphism</span>
+              </button>
+              <button onclick="cycleWallpaper(); togglePopupMenu(false)" class="popup-row w-full px-3 py-2 flex items-center gap-2.5 text-left text-[12px] font-medium rounded-xl hover:opacity-80">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg>
+                Ganti Wallpaper
+              </button>
+              <button onclick="state.wrapIcons=!state.wrapIcons; syncControls(); render();" class="popup-row w-full px-3 py-2 flex items-center gap-2.5 text-left text-[12px] font-medium rounded-xl hover:opacity-80">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>
+                <span id="popupWrapLabel">Bungkus Ikon: ON</span>
+              </button>
+              <button onclick="state.gridCols=state.gridCols===4?5:4; syncControls(); render();" class="popup-row w-full px-3 py-2 flex items-center gap-2.5 text-left text-[12px] font-medium rounded-xl hover:opacity-80">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+                <span id="popupGridLabel">Grid: 4 Kolom</span>
+              </button>
+              <button onclick="state.showWeather=!state.showWeather; syncControls(); render();" class="popup-row w-full px-3 py-2 flex items-center gap-2.5 text-left text-[12px] font-medium rounded-xl hover:opacity-80">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 109 20h9a5 5 0 000-10z"/></svg>
+                <span id="popupWeatherLabel">Widget Cuaca: ON</span>
+              </button>
+              <button onclick="cycleCity(); togglePopupMenu(false)" class="popup-row w-full px-3 py-2 flex items-center gap-2.5 text-left text-[12px] font-medium rounded-xl hover:opacity-80">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a7 7 0 00-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 00-7-7z"/><circle cx="12" cy="9" r="2.2"/></svg>
+                Perbarui Lokasi GPS
+              </button>
+              <button onclick="togglePopupMenu(false)" class="popup-row w-full px-3 py-2 flex items-center gap-2.5 text-left text-[12px] font-medium opacity-70 rounded-xl hover:opacity-100">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                Tutup
+              </button>
+            </div>
+
+            <!-- In-Phone App Drawer -->
+            <div id="appDrawer" class="hidden absolute inset-0 z-30 flex flex-col px-4 pt-9 pb-3 theme-smooth">
+              <div class="flex items-center gap-2">
+                <div id="drawerSearchWrap" class="flex-1 h-10 px-3 flex items-center gap-2 theme-smooth">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="opacity-65"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                  <input id="drawerSearch" type="text" placeholder="Cari aplikasi (16)..." oninput="renderDrawer()" class="bg-transparent outline-none text-[12px] w-full placeholder:opacity-60" />
+                </div>
+                <button onclick="toggleAppDrawer(false)" class="phone-pill w-9 h-9 rounded-full flex items-center justify-center tap-bounce theme-smooth">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+              </div>
+              <div id="drawerGrid" class="mt-4 flex-1 grid gap-x-2 gap-y-3.5 content-start overflow-y-auto no-scrollbar pb-4"></div>
+            </div>
+
+            <!-- In-Phone Studio Tema Sheet -->
+            <div id="studioSheet" class="hidden absolute inset-0 z-30 flex flex-col justify-end" style="background:rgba(0,0,0,0.42);">
+              <div id="studioSheetInner" class="max-h-[82%] overflow-y-auto no-scrollbar px-4 pt-4 pb-5 rounded-t-[28px] flex flex-col gap-3 theme-smooth">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <div class="text-[16px] font-bold">Studio Tema</div>
+                    <div class="text-[11px] opacity-70">6 konsep terdaftar · siap ditambah</div>
+                  </div>
+                  <button onclick="toggleStudioSheet(false)" class="phone-pill w-8 h-8 rounded-full flex items-center justify-center tap-bounce">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                  </button>
+                </div>
+                <div id="phoneThemeCards" class="flex flex-col gap-2"></div>
+              </div>
+            </div>
+
+            <!-- Toast inside phone -->
+            <div id="phoneToast" class="pointer-events-none opacity-0 transition-opacity duration-200 absolute bottom-14 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap" style="background:rgba(15,20,30,0.86);color:#fff;">
+              Siap
+            </div>
+
+            <!-- Xiaomi 3-Button Navigation Bar -->
+            <div id="navBar" class="relative z-40 h-11 flex items-center justify-around px-10 theme-smooth">
+              <button onclick="showToast('Recent Apps (HyperOS)')" class="p-2 opacity-75 hover:opacity-100 tap-bounce" title="Recents">
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="2" width="10" height="10" rx="2"/></svg>
+              </button>
+              <button onclick="goHome()" class="p-2 opacity-85 hover:opacity-100 tap-bounce" title="Home">
+                <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7.5" cy="7.5" r="5.5"/></svg>
+              </button>
+              <button onclick="goBack()" class="p-2 opacity-75 hover:opacity-100 tap-bounce" title="Back">
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M10.5 2L3.5 7l7 5V2z"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="text-xs text-[var(--muted-foreground)] text-center">
+          Tip: klik <b>Palet</b>, <b>⚙️ Menu</b>, <b>Kartu Cuaca</b>, atau <b>Grid Dock</b> langsung di layar HP!
+        </div>
+      </div>
+
+      <!-- RIGHT: Live Controls Panel -->
+      <div class="w-full max-w-xl flex flex-col gap-4">
+        <!-- Theme Selector -->
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-sm font-bold">Pilih Konsep Tema (6 Tema Siap Pakai)</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Klik tema untuk langsung melihat perubahannya di layar Xiaomi 14T Pro</p>
+            </div>
+          </div>
+          <div id="panelThemeGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+        </div>
+
+        <!-- Auto Day/Night Scheduler -->
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-3">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-bold">Otomatis Siang / Malam (Opsional)</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Bebas tentukan tema siang (06:00–17:59) &amp; tema malam (18:00–05:59)</p>
+            </div>
+            <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold shrink-0">
+              <input id="autoToggle" type="checkbox" class="accent-[var(--primary)] w-4 h-4" onchange="toggleAuto(this.checked)" />
+              <span id="autoStatusText">OFF</span>
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <label class="flex flex-col gap-1">
+              <span class="text-[var(--muted-foreground)] font-medium">Tema Siang (06:00)</span>
+              <select id="daySelect" onchange="state.dayThemeId=this.value; render();" class="px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]"></select>
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-[var(--muted-foreground)] font-medium">Tema Malam (18:00)</span>
+              <select id="nightSelect" onchange="state.nightThemeId=this.value; render();" class="px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]"></select>
+            </label>
+          </div>
+          <div class="pt-1">
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="text-[var(--muted-foreground)]">Simulasi Jam HP</span>
+              <span id="hourReadout" class="font-mono font-semibold">19:53 · MALAM</span>
+            </div>
+            <input id="hourSlider" type="range" min="0" max="23" value="19" oninput="state.hour=+this.value; render();" class="w-full accent-[var(--primary)]" />
+          </div>
+        </div>
+
+        <!-- Wallpaper & Layout Toggles -->
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-3.5">
+          <div>
+            <h2 class="text-sm font-bold mb-2">Background / Wallpaper</h2>
+            <div id="wallpaperChips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <div class="pt-3 border-t border-[var(--border)]">
+            <h2 class="text-sm font-bold mb-2.5">Tata Letak &amp; Ikon</h2>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              <button onclick="state.wrapIcons=!state.wrapIcons; syncControls(); render();" id="ctrlWrap" class="px-3 py-2 rounded-xl border border-[var(--border)] font-semibold transition">
+                Bungkus Ikon: ON
+              </button>
+              <button onclick="state.showLabels=!state.showLabels; syncControls(); render();" id="ctrlLabels" class="px-3 py-2 rounded-xl border border-[var(--border)] font-semibold transition">
+                Label: ON
+              </button>
+              <button onclick="state.showWeather=!state.showWeather; syncControls(); render();" id="ctrlWeather" class="px-3 py-2 rounded-xl border border-[var(--border)] font-semibold transition">
+                Cuaca: ON
+              </button>
+              <button onclick="state.gridCols=state.gridCols===4?5:4; syncControls(); render();" id="ctrlGrid" class="px-3 py-2 rounded-xl border border-[var(--border)] font-semibold transition">
+                Grid: 4 Kolom
+              </button>
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-[var(--border)] flex flex-wrap gap-2 text-xs">
+            <button onclick="togglePopupMenu(true)" class="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:opacity-80 font-medium">
+              Buka Popup Menu di HP
+            </button>
+            <button onclick="toggleStudioSheet(true)" class="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:opacity-80 font-medium">
+              Buka Studio Tema di HP
+            </button>
+            <button onclick="toggleAppDrawer(true)" class="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:opacity-80 font-medium">
+              Buka App Drawer di HP
+            </button>
+          </div>
+        </div>
+
+        <!-- Summary Note -->
+        <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 text-xs text-[var(--muted-foreground)] leading-relaxed">
+          <b class="text-[var(--foreground)]">Catatan Sinkronisasi Sistem (Non-Root):</b>
+          Saat kamu memilih tema terang (<b>Neumorphism</b>, <b>Claymorphism</b>, <b>Soft Sage</b>) atau gelap (<b>Frosted Glass</b>, <b>Midnight OLED</b>, <b>Cyber Neon</b>), APK asli akan ikut menyelaraskan Mode Terang/Gelap ke Pengaturan &amp; app lain (dengan izin ADB 1x) serta menawarkan sinkronisasi wallpaper untuk aksen <b>Material You</b>.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const THEMES = [
+      {
+        id: "neumorphism", name: "Neumorphism", subtitle: "Lembut, timbul & bayangan halus",
+        style: "NEUMORPHIC", isLight: true, defaultWp: "skyline_day",
+        bg: "#ECEAE4", overlay: "rgba(235,233,226,0.72)",
+        surface: "#EDEBE5", elevated: "#F4F2ED", inset: "#E2DFD7",
+        text: "#282D33", textSub: "#5D646E", accent: "#3E638E",
+        border: "rgba(255,255,255,0.85)", borderSub: "rgba(142,138,128,0.28)",
+        shadowL: "rgba(255,255,255,0.92)", shadowD: "rgba(182,176,164,0.62)",
+        cardR: 22, tileR: 16, dockR: 26, menuR: 22, blur: 1,
+        swatches: ["#ECEAE4", "#F7F6F2", "#282D33"]
+      },
+      {
+        id: "frosted_glass", name: "Frosted Glass", subtitle: "Kaca buram transparan & border kilap",
+        style: "FROSTED_GLASS", isLight: false, defaultWp: "skyline_night",
+        bg: "#141B29", overlay: "rgba(12,18,32,0.22)",
+        surface: "rgba(255,255,255,0.16)", elevated: "rgba(255,255,255,0.24)", inset: "rgba(15,23,38,0.28)",
+        text: "#F8FAFC", textSub: "#D5DCE7", accent: "#7EC8FF",
+        border: "rgba(255,255,255,0.52)", borderSub: "rgba(255,255,255,0.18)",
+        shadowL: "rgba(255,255,255,0.2)", shadowD: "rgba(4,9,18,0.55)",
+        cardR: 22, tileR: 16, dockR: 26, menuR: 22, blur: 10,
+        swatches: ["#1C2942", "#9CC2E8", "#7EC8FF"]
+      },
+      {
+        id: "midnight_oled", name: "Midnight OLED", subtitle: "Hitam pekat AMOLED hemat baterai",
+        style: "FLAT_ELEVATED", isLight: false, defaultWp: "obsidian_glow",
+        bg: "#000000", overlay: "rgba(0,0,0,0.20)",
+        surface: "#12151C", elevated: "#1A1F29", inset: "#0A0C10",
+        text: "#F1F5F9", textSub: "#8E99AB", accent: "#64B5F6",
+        border: "#2B3445", borderSub: "#1D2330",
+        shadowL: "transparent", shadowD: "rgba(0,0,0,0.7)",
+        cardR: 20, tileR: 15, dockR: 24, menuR: 20, blur: 0,
+        swatches: ["#000000", "#1A1F29", "#64B5F6"]
+      },
+      {
+        id: "cyber_neon", name: "Cyber Neon", subtitle: "Futuristik cyan & magenta berpendar",
+        style: "OUTLINE_GLOW", isLight: false, defaultWp: "cyber_grid",
+        bg: "#070B14", overlay: "rgba(5,8,18,0.32)",
+        surface: "rgba(14,22,43,0.76)", elevated: "rgba(21,34,66,0.88)", inset: "rgba(6,10,21,0.82)",
+        text: "#EAFBFF", textSub: "#8AB4CC", accent: "#00E5FF",
+        border: "rgba(0,229,255,0.80)", borderSub: "rgba(255,60,172,0.45)",
+        shadowL: "rgba(0,229,255,0.28)", shadowD: "rgba(0,0,0,0.7)",
+        cardR: 18, tileR: 14, dockR: 22, menuR: 18, blur: 6,
+        swatches: ["#070B14", "#00E5FF", "#FF3CAC"]
+      },
+      {
+        id: "claymorphism", name: "Claymorphism", subtitle: "Empuk 3D pastel ala tanah liat modern",
+        style: "CLAYMORPHIC", isLight: true, defaultWp: "clay_pastel",
+        bg: "#EBE8FF", overlay: "rgba(242,238,255,0.20)",
+        surface: "#F6F4FF", elevated: "#FFFFFF", inset: "#E4E0FA",
+        text: "#2B2552", textSub: "#6B6593", accent: "#6C5CE7",
+        border: "rgba(255,255,255,0.92)", borderSub: "rgba(155,143,245,0.30)",
+        shadowL: "rgba(255,255,255,0.95)", shadowD: "rgba(124,111,214,0.38)",
+        cardR: 26, tileR: 20, dockR: 30, menuR: 26, blur: 0,
+        swatches: ["#EBE8FF", "#FFA8C5", "#6C5CE7"]
+      },
+      {
+        id: "soft_sage", name: "Soft Sage", subtitle: "Hijau sage organik, tenang & nyaman",
+        style: "NEUMORPHIC", isLight: true, defaultWp: "sage_botanical",
+        bg: "#E4EAE3", overlay: "rgba(229,235,227,0.58)",
+        surface: "#EAF0E8", elevated: "#F2F6F0", inset: "#D9E2D6",
+        text: "#223127", textSub: "#566B5D", accent: "#4A7C59",
+        border: "rgba(255,255,255,0.85)", borderSub: "rgba(99,122,105,0.26)",
+        shadowL: "rgba(249,252,247,0.92)", shadowD: "rgba(166,182,164,0.58)",
+        cardR: 24, tileR: 17, dockR: 28, menuR: 22, blur: 1,
+        swatches: ["#E4EAE3", "#8CAE94", "#4A7C59"]
+      }
+    ];
+
+    const WALLPAPERS = [
+      { id: null, label: "Ikut Tema" },
+      { id: "skyline_day", label: "Skyline Pagi" },
+      { id: "skyline_night", label: "Skyline Senja" },
+      { id: "soft_mist", label: "Kabut Hangat" },
+      { id: "obsidian_glow", label: "Obsidian AMOLED" },
+      { id: "cyber_grid", label: "Cyber Grid" },
+      { id: "clay_pastel", label: "Clay Pastel" },
+      { id: "sage_botanical", label: "Sage Organik" }
+    ];
+
+    const APPS = [
+      { name: "WhatsApp", color: "#25D366", bg: "#1EBE5A", glyph: "WA" },
+      { name: "Kamera", color: "#FFFFFF", bg: "#2B303A", glyph: "CM" },
+      { name: "Chrome", color: "#FFFFFF", bg: "#4285F4", glyph: "CH" },
+      { name: "Telepon", color: "#FFFFFF", bg: "#10B981", glyph: "PH" },
+      { name: "YouTube", color: "#FFFFFF", bg: "#E52D27", glyph: "YT" },
+      { name: "Netflix", color: "#E50914", bg: "#18181B", glyph: "NF" },
+      { name: "Spotify", color: "#191414", bg: "#1DB954", glyph: "SP" },
+      { name: "Maps", color: "#FFFFFF", bg: "#34A853", glyph: "MP" },
+      { name: "BCA mobile", color: "#FFFFFF", bg: "#0066AE", glyph: "BC" },
+      { name: "DANA", color: "#FFFFFF", bg: "#108EE9", glyph: "DN" },
+      { name: "Gojek", color: "#FFFFFF", bg: "#00AA13", glyph: "GJ" },
+      { name: "Tokopedia", color: "#FFFFFF", bg: "#42B549", glyph: "TP" },
+      { name: "Instagram", color: "#FFFFFF", bg: "linear-gradient(135deg,#F58529,#DD2A7B,#8134AF)", glyph: "IG" },
+      { name: "TikTok", color: "#FFFFFF", bg: "#111111", glyph: "TT" },
+      { name: "Galeri", color: "#FFFFFF", bg: "#F59E0B", glyph: "GL" },
+      { name: "Setelan", color: "#FFFFFF", bg: "#64748B", glyph: "ST" }
+    ];
+
+    const CITIES = [
+      { city: "TUBAN", temp: 28, cond: "Cerah Berawan", aqi: "AQI 48 · Baik", rain: "Hujan 20%", icon: "cloud", hourly: [["20:00",27],["21:00",27],["22:00",26]] },
+      { city: "SURABAYA", temp: 31, cond: "Sebagian Cerah", aqi: "AQI 78 · Sedang", rain: "Hujan 10%", icon: "sun", hourly: [["20:00",29],["21:00",28],["22:00",28]] },
+      { city: "JAKARTA", temp: 29, cond: "Hujan Ringan", aqi: "AQI 118 · Kurang Sehat", rain: "Hujan 75%", icon: "rain", hourly: [["20:00",27],["21:00",26],["22:00",26]] },
+      { city: "BANDUNG", temp: 22, cond: "Berkabut", aqi: "AQI 42 · Baik", rain: "Hujan 40%", icon: "cloud", hourly: [["20:00",20],["21:00",19],["22:00",19]] },
+      { city: "DENPASAR", temp: 28, cond: "Cerah", aqi: "AQI 36 · Baik", rain: "Hujan 5%", icon: "sun", hourly: [["20:00",27],["21:00",26],["22:00",26]] }
+    ];
+
+    const state = {
+      selectedThemeId: "neumorphism",
+      autoByTime: false,
+      dayThemeId: "neumorphism",
+      nightThemeId: "frosted_glass",
+      hour: 19,
+      wallpaperOverride: null,
+      wrapIcons: true,
+      showLabels: true,
+      showWeather: true,
+      gridCols: 4,
+      cityIdx: 0,
+      popupOpen: false,
+      drawerOpen: false,
+      studioOpen: false
+    };
+
+    function activeTheme() {
+      const id = state.autoByTime
+        ? (state.hour >= 6 && state.hour < 18 ? state.dayThemeId : state.nightThemeId)
+        : state.selectedThemeId;
+      return THEMES.find(t => t.id === id) || THEMES[0];
+    }
+
+    function surfaceCss(t, opts = {}) {
+      const r = opts.radius ?? t.cardR;
+      const inset = !!opts.inset;
+      const hi = !!opts.hi;
+      if (t.style === "NEUMORPHIC") {
+        return {
+          background: (inset || hi) ? t.inset : (opts.elev ? t.elevated : t.surface),
+          borderRadius: `${r}px`,
+          border: `1px solid ${(inset || hi) ? t.borderSub : t.border}`,
+          boxShadow: (inset || hi)
+            ? `inset 3px 3px 6px ${t.shadowD}, inset -3px -3px 6px ${t.shadowL}`
+            : `4px 5px 10px ${t.shadowD}, -3px -3px 8px ${t.shadowL}`,
+          backdropFilter: "none"
+        };
+      }
+      if (t.style === "FROSTED_GLASS") {
+        return {
+          background: hi
+            ? "linear-gradient(135deg, rgba(255,255,255,0.28), rgba(255,255,255,0.14))"
+            : inset
+              ? "rgba(12,18,32,0.34)"
+              : "linear-gradient(145deg, rgba(255,255,255,0.20), rgba(16,24,42,0.30))",
+          borderRadius: `${r}px`,
+          border: `1px solid ${hi ? "rgba(255,255,255,0.82)" : t.border}`,
+          boxShadow: hi ? "0 0 0 1px rgba(255,255,255,0.18)" : `0 8px 24px ${t.shadowD}`,
+          backdropFilter: "blur(14px)"
+        };
+      }
+      if (t.style === "OUTLINE_GLOW") {
+        return {
+          background: inset ? t.inset : (opts.elev ? t.elevated : t.surface),
+          borderRadius: `${r}px`,
+          border: `1.2px solid ${hi ? t.accent : t.borderSub}`,
+          boxShadow: hi
+            ? `0 0 14px rgba(0,229,255,0.45), inset 0 0 8px rgba(0,229,255,0.18)`
+            : `0 0 8px rgba(0,229,255,0.14)`,
+          backdropFilter: "blur(8px)"
+        };
+      }
+      if (t.style === "CLAYMORPHIC") {
+        return {
+          background: inset
+            ? t.inset
+            : `linear-gradient(180deg, ${opts.elev ? "#FFFFFF" : t.surface}, ${t.inset})`,
+          borderRadius: `${r}px`,
+          border: `1.2px solid ${hi ? t.accent : "rgba(255,255,255,0.9)"}`,
+          boxShadow: inset
+            ? `inset 3px 3px 6px rgba(124,111,214,0.22), inset -3px -3px 6px #FFFFFF`
+            : `0 8px 18px ${t.shadowD}, inset -4px -5px 9px rgba(124,111,214,0.22), inset 4px 5px 9px rgba(255,255,255,0.95)`,
+          backdropFilter: "none"
+        };
+      }
+      // FLAT_ELEVATED (Midnight OLED)
+      return {
+        background: hi ? "rgba(100,181,246,0.16)" : (inset ? t.inset : (opts.elev ? t.elevated : t.surface)),
+        borderRadius: `${r}px`,
+        border: `1px solid ${hi ? t.accent : t.border}`,
+        boxShadow: "none",
+        backdropFilter: "none"
+      };
+    }
+
+    function applyStyle(el, styleObj) {
+      if (!el) return;
+      Object.assign(el.style, styleObj);
+    }
+
+    function wallpaperSvg(preset) {
+      if (preset === "skyline_day") {
+        return `<svg class="w-full h-full" preserveAspectRatio="xMidYMid slice" viewBox="0 0 360 760">
+          <defs>
+            <linearGradient id="sd" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#F2F0EB"/><stop offset="55%" stop-color="#E6E5DE"/><stop offset="100%" stop-color="#C6CDD6"/>
+            </linearGradient>
+          </defs>
+          <rect width="360" height="760" fill="url(#sd)"/>
+          <circle cx="95" cy="240" r="140" fill="#FFFFFF" opacity="0.45"/>
+          <g fill="#7F8C9B" opacity="0.22">
+            <rect x="0" y="470" width="44" height="190"/><rect x="40" y="430" width="52" height="230"/>
+            <rect x="88" y="495" width="38" height="165"/><rect x="122" y="385" width="58" height="275"/>
+            <rect x="149" y="330" width="4" height="60"/><rect x="176" y="450" width="48" height="210"/>
+            <rect x="220" y="410" width="56" height="250"/><rect x="272" y="465" width="46" height="195"/>
+            <rect x="314" y="425" width="52" height="235"/>
+          </g>
+          <rect y="640" width="360" height="120" fill="#B9C3CF" opacity="0.32"/>
+        </svg>`;
+      }
+      if (preset === "skyline_night") {
+        return `<svg class="w-full h-full" preserveAspectRatio="xMidYMid slice" viewBox="0 0 360 760">
+          <defs>
+            <linearGradient id="sn" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#091526"/><stop offset="35%" stop-color="#153254"/><stop offset="68%" stop-color="#8A6174"/><stop offset="80%" stop-color="#1D334A"/><stop offset="100%" stop-color="#081220"/>
+            </linearGradient>
+            <radialGradient id="sg" cx="0.6" cy="0.72" r="0.6"><stop offset="0%" stop-color="#F29E74" stop-opacity="0.65"/><stop offset="100%" stop-color="#F29E74" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="360" height="760" fill="url(#sn)"/><rect width="360" height="760" fill="url(#sg)"/>
+          <g fill="#0D1626">
+            <rect x="-4" y="470" width="48" height="150"/><rect x="40" y="420" width="48" height="200"/>
+            <rect x="85" y="490" width="34" height="130"/><rect x="122" y="340" width="44" height="280"/>
+            <polygon points="144,245 147,340 141,340"/><rect x="172" y="455" width="44" height="165"/>
+            <rect x="214" y="395" width="54" height="225"/><rect x="264" y="445" width="46" height="175"/>
+            <rect x="306" y="410" width="58" height="210"/>
+          </g>
+          <g fill="#FFD59E" opacity="0.55">
+            <rect x="50" y="438" width="4" height="6"/><rect x="64" y="452" width="4" height="6"/><rect x="52" y="486" width="4" height="6"/>
+            <rect x="132" y="370" width="4" height="6"/><rect x="148" y="392" width="4" height="6"/><rect x="136" y="445" width="4" height="6"/>
+            <rect x="226" y="418" width="4" height="6"/><rect x="242" y="440" width="4" height="6"/><rect x="278" y="470" width="4" height="6"/>
+            <rect x="320" y="435" width="4" height="6"/><rect x="336" y="468" width="4" height="6"/>
+          </g>
+          <g fill="#9FD5FF" opacity="0.18">
+            <rect x="40" y="645" width="60" height="3" rx="1.5"/><rect x="130" y="675" width="84" height="3" rx="1.5"/>
+            <rect x="210" y="660" width="55" height="3" rx="1.5"/><rect x="75" y="705" width="90" height="3" rx="1.5"/>
+          </g>
+        </svg>`;
+      }
+      if (preset === "soft_mist") {
+        return `<svg class="w-full h-full" preserveAspectRatio="xMidYMid slice" viewBox="0 0 360 760">
+          <rect width="360" height="760" fill="#F2EFE9"/>
+          <circle cx="80" cy="200" r="190" fill="#DCE8F4" opacity="0.7"/>
+          <circle cx="300" cy="540" r="200" fill="#F3E1D3" opacity="0.7"/>
+        </svg>`;
+      }
+      if (preset === "obsidian_glow") {
+        return `<svg class="w-full h-full" preserveAspectRatio="xMidYMid slice" viewBox="0 0 360 760">
+          <defs><radialGradient id="og" cx="0.5" cy="0.28" r="0.7"><stop offset="0%" stop-color="#1E3A5F" stop-opacity="0.38"/><stop offset="100%" stop-color="#000000" stop-opacity="0"/></radialGradient></defs>
+          <rect width="360" height="760" fill="#000000"/><rect width="360" height="760" fill="url(#og)"/>
+        </svg>`;
+      }
+      if (preset === "cyber_grid") {
+        return `<svg class="w-full h-full" preserveAspectRatio="xMidYMid slice" viewBox="0 0 360 760">
+          <defs>
+            <linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#050814"/><stop offset="65%" stop-color="#170E2E"/><stop offset="100%" stop-color="#070A17"/></linearGradient>
+          </defs>
+          <rect width="360" height="760" fill="url(#cg)"/>
+          <circle cx="70" cy="190" r="160" fill="#00E5FF" opacity="0.18"/>
+          <circle cx="300" cy="520" r="170" fill="#FF3CAC" opacity="0.18"/>
+          <g stroke="#00E5FF" stroke-opacity="0.30" stroke-width="1">
+            <line x1="0" y1="510" x2="360" y2="510"/><line x1="0" y1="540" x2="360" y2="540"/>
+            <line x1="0" y1="585" x2="360" y2="585"/><line x1="0" y1="645" x2="360" y2="645"/>
+            <line x1="0" y1="720" x2="360" y2="720"/>
+            <line x1="180" y1="490" x2="-80" y2="760"/><line x1="180" y1="490" x2="50" y2="760"/>
+            <line x1="180" y1="490" x2="180" y2="760"/><line x1="180" y1="490" x2="310" y2="760"/>
+            <line x1="180" y1="490" x2="440" y2="760"/>
+          </g>
+        </svg>`;
+      }
+      if (preset === "clay_pastel") {
+        return `<svg class="w-full h-full" preserveAspectRatio="xMidYMid slice" viewBox="0 0 360 760">
+          <defs><linearGradient id="cp" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#EDE8FF"/><stop offset="50%" stop-color="#FCE8F2"/><stop offset="100%" stop-color="#E1F4FF"/></linearGradient></defs>
+          <rect width="360" height="760" fill="url(#cp)"/>
+          <circle cx="65" cy="145" r="120" fill="#FFD1E3" opacity="0.65"/>
+          <circle cx="295" cy="430" r="145" fill="#C4BFFF" opacity="0.6"/>
+          <circle cx="105" cy="660" r="130" fill="#B8F2E6" opacity="0.58"/>
+        </svg>`;
+      }
+      return `<svg class="w-full h-full" preserveAspectRatio="xMidYMid slice" viewBox="0 0 360 760">
+        <defs><linearGradient id="sb" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#EDF2EB"/><stop offset="100%" stop-color="#D2DFCF"/></linearGradient></defs>
+        <rect width="360" height="760" fill="url(#sb)"/>
+        <circle cx="290" cy="140" r="150" fill="#FFFFFF" opacity="0.5"/>
+        <ellipse cx="90" cy="680" rx="220" ry="150" fill="#7A9A80" opacity="0.22"/>
+        <ellipse cx="290" cy="720" rx="210" ry="160" fill="#5C7E63" opacity="0.26"/>
+      </svg>`;
+    }
+
+    function weatherSvg(type) {
+      if (type === "sun") {
+        return `<circle cx="18" cy="18" r="7.5"/><g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="4" x2="18" y2="7.5"/><line x1="18" y1="28.5" x2="18" y2="32"/><line x1="4" y1="18" x2="7.5" y2="18"/><line x1="28.5" y1="18" x2="32" y2="18"/><line x1="8" y1="8" x2="10.5" y2="10.5"/><line x1="25.5" y1="25.5" x2="28" y2="28"/><line x1="28" y1="8" x2="25.5" y2="10.5"/><line x1="10.5" y1="25.5" x2="8" y2="28"/></g>`;
+      }
+      if (type === "rain") {
+        return `<path d="M9 23h18a5.5 5.5 0 00-.5-11 7.5 7.5 0 00-14.5-1.5A5.5 5.5 0 009 23z"/><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="26" x2="10" y2="31"/><line x1="18" y1="26" x2="16" y2="31"/><line x1="24" y1="26" x2="22" y2="31"/></g>`;
+      }
+      return `<path d="M9 24h18.5a6 6 0 00-.6-12A8 8 0 0011.2 10.6 6 6 0 009 24z"/>`;
+    }
+
+    function appTileHtml(app, t, sizePx, showLbl) {
+      const s = surfaceCss(t, { radius: t.tileR, elev: true });
+      const tileStyle = state.wrapIcons
+        ? `width:${sizePx}px;height:${sizePx}px;background:${s.background};border-radius:${s.borderRadius};border:${s.border};box-shadow:${s.boxShadow};backdrop-filter:${s.backdropFilter};padding:8px;`
+        : `width:${sizePx}px;height:${sizePx}px;padding:3px;`;
+      const innerR = Math.round(t.tileR * 0.62);
+      return `<button onclick="showToast('Membuka ${app.name}…')" class="flex flex-col items-center gap-1 tap-bounce min-w-0">
+        <div class="flex items-center justify-center theme-smooth" style="${tileStyle}">
+          <div class="w-full h-full flex items-center justify-center font-bold text-white shadow-sm" style="background:${app.bg};color:${app.color};border-radius:${innerR}px;font-size:${sizePx<46?11:13}px;letter-spacing:-0.3px;">
+            ${app.glyph}
+          </div>
+        </div>
+        ${showLbl ? `<span class="text-[10px] font-medium truncate w-full text-center" style="color:${t.text};">${app.name}</span>` : ""}
+      </button>`;
+    }
+
+    function render() {
+      const t = activeTheme();
+      const wp = state.wallpaperOverride || t.defaultWp;
+      const city = CITIES[state.cityIdx];
+
+      // Time & Period
+      const hh = String(state.hour).padStart(2, "0");
+      const timeStr = `${hh}:53`;
+      const period = state.hour >= 4 && state.hour <= 10 ? "PAGI"
+        : state.hour <= 14 ? "SIANG"
+        : state.hour <= 17 ? "SORE" : "MALAM";
+      document.getElementById("statusTime").textContent = timeStr;
+      document.getElementById("clockDisplay").textContent = timeStr;
+      document.getElementById("periodDisplay").textContent = period;
+      document.getElementById("hourReadout").textContent = `${timeStr} · ${period}`;
+      document.getElementById("hourSlider").value = state.hour;
+
+      // Badges
+      document.getElementById("activeBadge").textContent = state.autoByTime
+        ? `Tema: Auto (${t.name})`
+        : `Tema: ${t.name}`;
+      document.getElementById("syncPolarityBadge").textContent =
+        `Mode Sistem: ${t.isLight ? "Terang" : "Gelap"}`;
+
+      // Phone Backdrop
+      const wpLayer = document.getElementById("wallpaperLayer");
+      wpLayer.innerHTML = wallpaperSvg(wp);
+      wpLayer.style.filter = t.blur > 0 ? `blur(${t.blur}px) scale(1.06)` : "none";
+      document.getElementById("overlayLayer").style.background = t.overlay;
+      document.getElementById("phoneScreen").style.color = t.text;
+      document.getElementById("phoneScreen").style.background = t.bg;
+      document.getElementById("statusBar").style.color = t.text;
+      document.getElementById("navBar").style.color = t.text;
+      document.getElementById("navBar").style.background = t.isLight
+        ? "rgba(255,255,255,0.20)" : "rgba(0,0,0,0.22)";
+
+      // Pills
+      document.querySelectorAll(".phone-pill").forEach((el, idx) => {
+        applyStyle(el, surfaceCss(t, { radius: 999, hi: idx === 2 && state.popupOpen }));
+        el.style.color = t.text;
+      });
+
+      // Weather card
+      document.getElementById("weatherCardWrap").classList.toggle("hidden", !state.showWeather);
+      applyStyle(document.getElementById("weatherCard"), surfaceCss(t, { radius: t.cardR }));
+      document.getElementById("weatherCard").style.color = t.text;
+      document.getElementById("weatherCity").textContent = city.city;
+      document.getElementById("weatherTemp").textContent = `${city.temp}°`;
+      document.getElementById("weatherCond").textContent = city.cond;
+      document.getElementById("weatherMainIcon").innerHTML = weatherSvg(city.icon);
+      document.getElementById("aqiPill").textContent = city.aqi;
+      document.getElementById("rainPill").textContent = city.rain;
+      applyStyle(document.getElementById("hourlyWell"), surfaceCss(t, { radius: 14, inset: true }));
+      applyStyle(document.getElementById("aqiPill"), surfaceCss(t, { radius: 12, inset: true }));
+      applyStyle(document.getElementById("rainPill"), surfaceCss(t, { radius: 12, inset: true }));
+      document.getElementById("aqiPill").style.color = t.textSub;
+      document.getElementById("rainPill").style.color = t.textSub;
+      document.getElementById("hourlyWell").innerHTML = city.hourly.map(([h, deg]) =>
+        `<div class="flex flex-col items-center leading-tight" style="font-size:9px;">
+          <span style="color:${t.textSub};">${h}</span>
+          <span class="font-bold text-[11px] mt-1">${deg}°</span>
+        </div>`
+      ).join("");
+
+      // Home App Grid
+      const grid = document.getElementById("homeGrid");
+      grid.style.gridTemplateColumns = `repeat(${state.gridCols}, minmax(0, 1fr))`;
+      const tileSz = state.gridCols === 5 ? 44 : 52;
+      const homeSlice = APPS.slice(4, state.showWeather ? (state.gridCols === 5 ? 14 : 12) : 16);
+      grid.innerHTML = homeSlice.map(a => appTileHtml(a, t, tileSz, state.showLabels)).join("");
+
+      // Bottom Dock
+      applyStyle(document.getElementById("dockContainer"), surfaceCss(t, { radius: t.dockR, inset: true }));
+      applyStyle(document.getElementById("drawerBtn"), surfaceCss(t, { radius: t.tileR, elev: true }));
+      document.getElementById("drawerBtn").style.color = t.text;
+      document.getElementById("dockApps").innerHTML = APPS.slice(0, 4).map(a => appTileHtml(a, t, 46, false)).join("");
+
+      // Popup Menu
+      const pm = document.getElementById("popupMenu");
+      pm.classList.toggle("hidden", !state.popupOpen);
+      applyStyle(pm, surfaceCss(t, { radius: t.menuR, elev: true }));
+      pm.style.color = t.text;
+      applyStyle(document.getElementById("popupThemeBtn"), surfaceCss(t, { radius: 13, inset: true, hi: true }));
+      document.getElementById("popupThemeLabel").textContent = state.autoByTime
+        ? `Tema: Auto (${t.name})` : `Tema: ${t.name}`;
+      document.getElementById("popupWrapLabel").textContent = `Bungkus Ikon: ${state.wrapIcons ? "ON" : "OFF"}`;
+      document.getElementById("popupGridLabel").textContent = `Grid: ${state.gridCols} Kolom`;
+      document.getElementById("popupWeatherLabel").textContent = `Widget Cuaca: ${state.showWeather ? "ON" : "OFF"}`;
+
+      // App Drawer
+      const dr = document.getElementById("appDrawer");
+      dr.classList.toggle("hidden", !state.drawerOpen);
+      dr.style.background = t.isLight ? "rgba(240,239,235,0.94)" : "rgba(10,14,22,0.92)";
+      dr.style.backdropFilter = "blur(16px)";
+      dr.style.color = t.text;
+      applyStyle(document.getElementById("drawerSearchWrap"), surfaceCss(t, { radius: 999, inset: true }));
+      document.getElementById("drawerSearch").style.color = t.text;
+      renderDrawer();
+
+      // Studio Sheet inside phone
+      const ss = document.getElementById("studioSheet");
+      ss.classList.toggle("hidden", !state.studioOpen);
+      const ssi = document.getElementById("studioSheetInner");
+      applyStyle(ssi, { ...surfaceCss(t, { radius: 28, elev: true }), borderBottomLeftRadius: "0", borderBottomRightRadius: "0" });
+      ssi.style.color = t.text;
+      document.getElementById("phoneThemeCards").innerHTML = THEMES.map(cand => {
+        const isSel = !state.autoByTime && state.selectedThemeId === cand.id;
+        const cStyle = surfaceCss(t, { radius: 16, hi: isSel });
+        return `<button onclick="selectTheme('${cand.id}')" class="w-full p-2.5 flex items-center gap-2.5 text-left tap-bounce"
+          style="background:${cStyle.background};border-radius:${cStyle.borderRadius};border:${cStyle.border};box-shadow:${cStyle.boxShadow};">
+          <div class="w-11 h-9 rounded-xl p-1.5 flex flex-col justify-between shrink-0" style="background:${cand.bg};border:1px solid ${cand.border};">
+            <div class="h-2 rounded-sm w-full" style="background:${cand.surface};"></div>
+            <div class="flex gap-1">${cand.swatches.map(c => `<span class="w-2 h-2 rounded-full" style="background:${c};"></span>`).join("")}</div>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="text-[12px] font-bold truncate" style="color:${t.text};">${cand.name}</div>
+            <div class="text-[10px] truncate" style="color:${t.textSub};">${cand.subtitle}</div>
+          </div>
+          ${isSel ? `<span class="w-5 h-5 rounded-full flex items-center justify-center text-white text-[10px] shrink-0" style="background:${t.accent};">✓</span>` : ""}
+        </button>`;
+      }).join("");
+
+      // Right Side Control Panel theme cards
+      document.getElementById("panelThemeGrid").innerHTML = THEMES.map(cand => {
+        const isSel = !state.autoByTime && state.selectedThemeId === cand.id;
+        return `<button onclick="selectTheme('${cand.id}')" class="p-3 rounded-xl border text-left flex items-center gap-3 transition hover:opacity-90 ${isSel ? "border-[var(--primary)] bg-[var(--background)] ring-1 ring-[var(--primary)]" : "border-[var(--border)] bg-[var(--background)]"}">
+          <div class="w-12 h-10 rounded-lg p-1.5 flex flex-col justify-between shrink-0" style="background:${cand.bg};border:1px solid ${cand.border};">
+            <div class="h-2 rounded-sm" style="background:${cand.surface};"></div>
+            <div class="flex gap-1">${cand.swatches.map(c => `<span class="w-2.5 h-2.5 rounded-full" style="background:${c};"></span>`).join("")}</div>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-bold flex items-center gap-1.5">
+              <span class="truncate">${cand.name}</span>
+              ${isSel ? `<span class="text-[10px] text-[var(--primary)]">● Aktif</span>` : ""}
+            </div>
+            <div class="text-[11px] text-[var(--muted-foreground)] truncate">${cand.subtitle}</div>
+          </div>
+        </button>`;
+      }).join("");
+
+      // Wallpaper chips
+      document.getElementById("wallpaperChips").innerHTML = WALLPAPERS.map(w => {
+        const sel = state.wallpaperOverride === w.id;
+        return `<button onclick="state.wallpaperOverride=${w.id ? `'${w.id}'` : "null"}; render();"
+          class="px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${sel ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)]" : "border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-80"}">
+          ${w.label}
+        </button>`;
+      }).join("");
+    }
+
+    function renderDrawer() {
+      const t = activeTheme();
+      const q = (document.getElementById("drawerSearch").value || "").trim().toLowerCase();
+      const list = q ? APPS.filter(a => a.name.toLowerCase().includes(q)) : APPS;
+      const grid = document.getElementById("drawerGrid");
+      grid.style.gridTemplateColumns = `repeat(${state.gridCols}, minmax(0, 1fr))`;
+      grid.innerHTML = list.map(a => appTileHtml(a, t, state.gridCols === 5 ? 44 : 52, true)).join("");
+    }
+
+    function selectTheme(id) {
+      state.selectedThemeId = id;
+      state.autoByTime = false;
+      state.wallpaperOverride = null;
+      syncControls();
+      render();
+    }
+    function toggleAuto(checked) {
+      state.autoByTime = checked;
+      if (checked) state.wallpaperOverride = null;
+      syncControls();
+      render();
+    }
+    function togglePopupMenu(force) {
+      state.popupOpen = typeof force === "boolean" ? force : !state.popupOpen;
+      if (state.popupOpen) { state.studioOpen = false; state.drawerOpen = false; }
+      render();
+    }
+    function toggleAppDrawer(force) {
+      state.drawerOpen = typeof force === "boolean" ? force : !state.drawerOpen;
+      if (state.drawerOpen) { state.popupOpen = false; state.studioOpen = false; }
+      render();
+    }
+    function toggleStudioSheet(force) {
+      state.studioOpen = typeof force === "boolean" ? force : !state.studioOpen;
+      if (state.studioOpen) { state.popupOpen = false; state.drawerOpen = false; }
+      render();
+    }
+    function handleEmptyTap(e) {
+      if (e.target.id === "homeArea" || e.target.id === "homeGrid") {
+        if (state.popupOpen) togglePopupMenu(false);
+      }
+    }
+    function goHome() {
+      state.popupOpen = false; state.drawerOpen = false; state.studioOpen = false; render();
+    }
+    function goBack() {
+      if (state.studioOpen) toggleStudioSheet(false);
+      else if (state.popupOpen) togglePopupMenu(false);
+      else if (state.drawerOpen) toggleAppDrawer(false);
+      else showToast("Sudah di layar utama");
+    }
+    function cycleCity() {
+      state.cityIdx = (state.cityIdx + 1) % CITIES.length;
+      showToast(`Lokasi GPS: ${CITIES[state.cityIdx].city}`);
+      render();
+    }
+    function cycleWallpaper() {
+      const idx = WALLPAPERS.findIndex(w => w.id === state.wallpaperOverride);
+      const next = WALLPAPERS[(idx + 1) % WALLPAPERS.length];
+      state.wallpaperOverride = next.id;
+      showToast(`Wallpaper: ${next.label}`);
+      render();
+    }
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById("phoneToast");
+      el.textContent = msg;
+      el.style.opacity = "1";
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.style.opacity = "0"; }, 1700);
+    }
+    function syncControls() {
+      document.getElementById("autoToggle").checked = state.autoByTime;
+      document.getElementById("autoStatusText").textContent = state.autoByTime ? "ON" : "OFF";
+      document.getElementById("ctrlWrap").textContent = `Bungkus Ikon: ${state.wrapIcons ? "ON" : "OFF"}`;
+      document.getElementById("ctrlLabels").textContent = `Label: ${state.showLabels ? "ON" : "OFF"}`;
+      document.getElementById("ctrlWeather").textContent = `Cuaca: ${state.showWeather ? "ON" : "OFF"}`;
+      document.getElementById("ctrlGrid").textContent = `Grid: ${state.gridCols} Kolom`;
+    }
+
+    // Populate schedule dropdowns
+    const daySel = document.getElementById("daySelect");
+    const nightSel = document.getElementById("nightSelect");
+    THEMES.forEach(t => {
+      daySel.innerHTML += `<option value="${t.id}" ${t.id === state.dayThemeId ? "selected" : ""}>${t.name}</option>`;
+      nightSel.innerHTML += `<option value="${t.id}" ${t.id === state.nightThemeId ? "selected" : ""}>${t.name}</option>`;
+    });
+
+    syncControls();
+    render();
+  </script>
+</body>
+</html>

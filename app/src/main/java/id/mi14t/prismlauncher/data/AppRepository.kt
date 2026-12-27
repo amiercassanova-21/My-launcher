@@ -1,0 +1,134 @@
+package id.mi14t.prismlauncher.data
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+data class AppEntry(
+    val packageName: String,
+    val label: String,
+    val icon: ImageBitmap
+)
+
+object AppRepository {
+
+    private val iconCache = mutableMapOf<String, ImageBitmap>()
+
+    suspend fun loadInstalledApps(context: Context): List<AppEntry> = withContext(Dispatchers.IO) {
+        val pm = context.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+        val selfPackage = context.packageName
+        val resolveInfos = pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+
+        resolveInfos
+            .asSequence()
+            .filter { it.activityInfo.packageName != selfPackage }
+            .distinctBy { it.activityInfo.packageName }
+            .map { info ->
+                val pkg = info.activityInfo.packageName
+                val label = info.loadLabel(pm).toString()
+                val icon = iconCache[pkg] ?: drawableToImageBitmap(info.loadIcon(pm), 144).also {
+                    iconCache[pkg] = it
+                }
+                AppEntry(packageName = pkg, label = label, icon = icon)
+            }
+            .sortedBy { it.label.lowercase() }
+            .toList()
+    }
+
+    fun pickDefaultDock(apps: List<AppEntry>): List<String> {
+        val preferred = listOf(
+            "dialer", "phone", "contacts", "messaging", "mms", "whatsapp", "chrome", "browser", "camera"
+        )
+        val picks = mutableListOf<String>()
+        for (keyword in preferred) {
+            val match = apps.firstOrNull {
+                !picks.contains(it.packageName) &&
+                    (it.packageName.lowercase().contains(keyword) || it.label.lowercase().contains(keyword))
+            }
+            if (match != null) picks.add(match.packageName)
+            if (picks.size == 4) break
+        }
+        for (app in apps) {
+            if (picks.size >= 4) break
+            if (!picks.contains(app.packageName)) picks.add(app.packageName)
+        }
+        return picks
+    }
+
+    fun pickDefaultHome(apps: List<AppEntry>, dock: List<String>): List<String> {
+        val preferred = listOf(
+            "gallery", "photo", "youtube", "spotify", "netflix", "maps", "calendar",
+            "clock", "calculator", "files", "play", "vending", "settings", "instagram",
+            "tiktok", "telegram", "notes", "music"
+        )
+        val picks = mutableListOf<String>()
+        for (keyword in preferred) {
+            val match = apps.firstOrNull {
+                !dock.contains(it.packageName) && !picks.contains(it.packageName) &&
+                    (it.packageName.lowercase().contains(keyword) || it.label.lowercase().contains(keyword))
+            }
+            if (match != null) picks.add(match.packageName)
+            if (picks.size == 12) break
+        }
+        for (app in apps) {
+            if (picks.size >= 12) break
+            if (!dock.contains(app.packageName) && !picks.contains(app.packageName)) {
+                picks.add(app.packageName)
+            }
+        }
+        return picks
+    }
+
+    fun launchApp(context: Context, packageName: String) {
+        try {
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+            if (launchIntent != null) {
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(launchIntent)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun openAppInfo(context: Context, packageName: String) {
+        try {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", packageName, null)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun uninstallApp(context: Context, packageName: String) {
+        try {
+            val intent = Intent(Intent.ACTION_DELETE).apply {
+                data = Uri.fromParts("package", packageName, null)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun drawableToImageBitmap(drawable: Drawable, sizePx: Int): ImageBitmap {
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, canvas.width, canvas.height)
+        drawable.draw(canvas)
+        return bitmap.asImageBitmap()
+    }
+}

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Left raised tile -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.92"
+        android:pathData="M30,30h21c2.2,0 4,1.8 4,4v21c0,2.2 -1.8,4 -4,4H30c-2.2,0 -4,-1.8 -4,-4V34c0,-2.2 1.8,-4 4,-4z" />
+    <!-- Top right glass tile -->
+    <path
+        android:fillColor="#2E3A4B"
+        android:pathData="M59,30h19c2.2,0 4,1.8 4,4v19c0,2.2 -1.8,4 -4,4H59c-2.2,0 -4,-1.8 -4,-4V34c0,-2.2 1.8,-4 4,-4z" />
+    <!-- Bottom left accent tile -->
+    <path
+        android:fillColor="#5B7EA6"
+        android:pathData="M30,61h19c2.2,0 4,1.8 4,4v13c0,2.2 -1.8,4 -4,4H30c-2.2,0 -4,-1.8 -4,-4V65c0,-2.2 1.8,-4 4,-4z" />
+    <!-- Bottom right frosted tile -->
+    <path
+        android:fillColor="#CBD3DE"
+        android:pathData="M59,61h19c2.2,0 4,1.8 4,4v13c0,2.2 -1.8,4 -4,4H59c-2.2,0 -4,-1.8 -4,-4V65c0,-2.2 1.8,-4 4,-4z" />
+</vector>
